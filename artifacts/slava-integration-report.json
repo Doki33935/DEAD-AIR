@@ -502,5 +502,20 @@
     "blueprint_compile": "0 errors, 0 warnings, 0 failed loads",
     "shipping": "BuildCookRun SUCCESS; isolated startup responding, window handle 920044, working set 576552960; only release-folder QA processes closed",
     "limits": "No full story playthrough, no other-PC test; 3 required GDD videos and review screenshots not yet supplied."
+  },
+  "visual_polish": {
+    "fixes": [
+      "Unified main-menu font size, left alignment and equal row spacing",
+      "Preserved icon aspect ratios; excluded baked lettering by UV region and added IBM Plex Mono captions",
+      "Separated eraser sleeve and rubber surfaces; matte paper/rubber materials"
+    ],
+    "verification": {
+      "terminal_PIE": 28,
+      "terminal_failures": 0,
+      "menu_PIE": 38,
+      "menu_failures": 0
+    },
+    "screenshots": "Saved/TerminalChecks and Saved/MenuChecks; reviewed locally",
+    "scope": "Editor/project assets updated; packaged Shipping from previous checkpoint is not refreshed by this UI patch."
   }
 }

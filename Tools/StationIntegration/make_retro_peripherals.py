@@ -53,6 +53,6 @@ m=Mesh();m.box(0,0,0,10.5,6.2,1.3,'Dark',.5);m.box(.3,0,1.1,10.2,6,1.7,'Ivory',.
 m.box(3,-1.52,2.65,4.3,2.82,.5,'Keys',.2);m.box(3,1.52,2.65,4.3,2.82,.5,'Keys',.2)
 m.cable([(5.6,0,1),(8,0,.6),(11,1,.2),(13,3,.2),(16,3,.2)])
 m.save('MouseRetro')
-e=Mesh();e.box(0,0,0,3.8,1.7,.75,'EraserPink',.25);e.box(.6,0,.03,2.3,1.74,.72,'Sleeve',.12);e.save('Eraser')
+e=Mesh();e.box(0,0,0,3.8,1.7,.75,'EraserPink',.25);e.box(.45,0,-.035,2.1,1.79,.82,'Sleeve',.10);e.save('Eraser')
 print('Created original retro keyboard, two-button wired mouse, eraser')
 (OUT/'RetroDesk.mtl').write_text(''.join('newmtl '+n+'\nKd '+c+'\n' for n,c in [('Ivory','.55 .50 .38'),('Keys','.7 .65 .52'),('Modifier','.3 .29 .23'),('Dark','.06 .055 .045'),('Cable','.025 .02 .015'),('Labels','.05 .04 .03'),('EraserPink','.65 .28 .25'),('Sleeve','.7 .65 .55')]))
