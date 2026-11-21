@@ -100,5 +100,28 @@
       "room-overview.png",
       "room-reverse.png"
     ]
-  }
+  },
+  "operator_view": {
+    "world_position_cm": [
+      429.9544,
+      324.96875,
+      137.31443
+    ],
+    "local_position": [
+      97.5,
+      98.4,
+      112
+    ],
+    "local_yaw_degrees": -112,
+    "desk_neutral_pitch_degrees": -21,
+    "desk_left_yaw_degrees": 80,
+    "desk_right_yaw_degrees": 48,
+    "desk_pitch_range_degrees": [
+      -52,
+      10
+    ],
+    "bed_local_yaw_halfwidth_degrees": 16,
+    "bed_pitch_halfwidth_degrees": 14
+  },
+  "monitor_and_notebook_integrated": true
 }

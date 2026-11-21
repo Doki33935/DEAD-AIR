@@ -1169,5 +1169,20 @@
     "original_artist_models_and_textures_preserved": true,
     "story_playthrough": false,
     "other_pc_test": false
+  },
+  "latest_integration": {
+    "report": "slava-integration-report.json",
+    "slava_commit": "d21fd9e",
+    "blueprints_compiled": 20,
+    "compile_errors": 0,
+    "compile_warnings": 0,
+    "pie_checks": 225,
+    "pie_failures": 0,
+    "asset_checks": 60,
+    "asset_failures": 0,
+    "unused_imported_files_removed": 25,
+    "shipping_build": "success",
+    "development_build": "success",
+    "manual_story_playthrough": false
   }
 }

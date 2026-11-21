@@ -147,7 +147,7 @@ template<class T> T* Node(UEdGraph* G) { T* N=NewObject<T>(G); G->AddNode(N,fals
 UEdGraphPin* Pin(UEdGraphNode* N, const TCHAR* Name) { auto P=N->FindPin(Name); if(!P) { UE_LOG(LogTemp,Error,TEXT("Missing pin %s on %s"),Name,*N->GetName()); for(auto Q:N->Pins) UE_LOG(LogTemp,Error,TEXT("  %s"),*Q->PinName.ToString()); check(P); } return P; }
 void Link(UEdGraphPin* A, UEdGraphPin* B) { check(A&&B); if(!Schema->TryCreateConnection(A,B)) { UE_LOG(LogTemp,Error,TEXT("Cannot link %s.%s -> %s.%s"),*A->GetOwningNode()->GetName(),*A->PinName.ToString(),*B->GetOwningNode()->GetName(),*B->PinName.ToString()); check(false); } }
 void Def(UEdGraphNode* N,const TCHAR* P,const FString& V) { Schema->TrySetDefaultValue(*Pin(N,P),V); }
-UK2Node_CallFunction* Call(UEdGraph* G,UClass* C,const TCHAR* Name) { auto N=Node<UK2Node_CallFunction>(G); auto F=C->FindFunctionByName(Name); check(F); N->SetFromFunction(F); N->AllocateDefaultPins(); return N; }
+UK2Node_CallFunction* Call(UEdGraph* G,UClass* C,const TCHAR* Name) { auto N=Node<UK2Node_CallFunction>(G); auto F=C->FindFunctionByName(Name); checkf(F,TEXT("Missing reflected function %s::%s"),*C->GetName(),Name); N->SetFromFunction(F); N->AllocateDefaultPins(); return N; }
 UK2Node_VariableGet* Get(UEdGraph* G,FName Name,UClass* C=nullptr) { auto N=Node<UK2Node_VariableGet>(G); if(C) N->VariableReference.SetExternalMember(Name,C); else N->VariableReference.SetSelfMember(Name); N->AllocateDefaultPins(); return N; }
 UK2Node_VariableSet* Set(UEdGraph* G,FName Name) { auto N=Node<UK2Node_VariableSet>(G); N->VariableReference.SetSelfMember(Name); N->AllocateDefaultPins(); return N; }
 UEdGraph* Fun(UBlueprint* BP,FName Name,UK2Node_FunctionEntry*& Entry) { Position=0; auto G=FBlueprintEditorUtils::CreateNewGraph(BP,Name,UEdGraph::StaticClass(),UEdGraphSchema_K2::StaticClass()); FBlueprintEditorUtils::AddFunctionGraph<UClass>(BP,G,true,nullptr); Entry=nullptr; for(auto N:G->Nodes) if(auto E=Cast<UK2Node_FunctionEntry>(N)) Entry=E; check(Entry); Entry->NodePosX=-300; return G; }
@@ -172,6 +172,10 @@ void TextReturn(UWidgetBlueprint* B,FName Name,TFunction<UEdGraphPin*(UEdGraph*)
 #include "InteractionRefactor.inl"
 #include "InteractionVerify.inl"
 #include "FurnitureFit.inl"
+#include "ProductionReview.inl"
+#include "TerminalIntegration.inl"
+#include "TerminalPersistence.inl"
+#include "TerminalVerify.inl"
 class FRadioBuilderModule : public IModuleInterface {
 public:
  void StartupModule() override {
@@ -180,6 +184,12 @@ public:
   auto Check=[](TFunction<bool()> Action){FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Action](float){return Action();}),.05f);};
   if(Param(TEXT("InteractionRefactor")))Once([](){InteractionRefactor::Build();});
   if(Param(TEXT("PrepareModels")))Once([](){ModelPreparation::Keyboard();ModelPreparation::Dish();});
+  if(Param(TEXT("TerminalVerify")))Check([](){return TerminalVerify::Tick();});
+  if(Param(TEXT("TerminalPolish")))Once([](){TerminalIntegration::Polish();});
+  if(Param(TEXT("TerminalUpgrade")))Once([](){TerminalPersistence::Upgrade();});
+  if(Param(TEXT("TerminalAuthoring")))Once([](){TerminalIntegration::Build();});
+  if(Param(TEXT("ProductionProfile")))Check([](){return ProductionReview::Profile();});
+  if(Param(TEXT("ProductionReview")))Once([](){ProductionReview::Audit();});
   if(Param(TEXT("FurnitureWidenTop")))Once([](){FurnitureFit::WidenTop();});
   if(Param(TEXT("FurnitureSeatAudit")))Check([](){return FurnitureFit::SeatAudit();});
   if(Param(TEXT("FurnitureGeometryAudit")))Once([](){FurnitureFit::Audit();});

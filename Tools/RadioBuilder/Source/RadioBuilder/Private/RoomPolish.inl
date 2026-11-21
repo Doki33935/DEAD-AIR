@@ -28,8 +28,9 @@ bool Verify() {
   auto Body=CastChecked<UStaticMeshComponent>(MenuVerify::Obj(RadioActor,TEXT("Radio_Body")));Expect(Body->Bounds.Origin.Equals(FVector(498,404,107),.1),TEXT("Radio case centre matches the revised clear desk composition"));Expect(FMath::IsNearlyEqual(Body->Bounds.BoxExtent.Z*2,33.16787f,.1f),TEXT("RadioActor height matches the submitted model scale"));
   Expect(Bulb&&Bulb->GetActorLocation().X==275&&Bulb->GetActorLocation().Y==225,TEXT("The dim bulb sits in the centre of the room"));
   Expect(Bulb&&FVector::DotProduct(Bulb->GetActorLocation()-Camera->GetActorLocation(),Camera->GetActorForwardVector())<0,TEXT("The room bulb is behind the seated character"));
-  auto Target=Bed->GetComponentsBoundingBox().GetCenter();auto Desired=(Target-Camera->GetActorLocation()).Rotation();Desired.Yaw-=Rig->GetActorRotation().Yaw;auto BP=CastChecked<UBlueprint>(Rig->GetClass()->ClassGeneratedBy);auto Base=CastChecked<USceneComponent>(StationBuild::SCS(BP,TEXT("ViewCenter"))->ComponentTemplate)->GetRelativeRotation();
-  double NX=.99,NY=(Desired.Pitch-Base.Pitch)/-14.;Expect(FMath::Abs(NY)<.9,TEXT("The bed is reachable by the deliberate edge turn without a wide direct look sector"));
+  auto Target=Bed->GetComponentsBoundingBox().GetCenter();auto Desired=(Target-Camera->GetActorLocation()).Rotation();Desired.Yaw-=Rig->GetActorRotation().Yaw;
+  // Bed pose retains its own -10.5 degree pitch; desk pitch is now independent.
+  double NX=.99,NY=(Desired.Pitch-(-10.5))/-14.;Expect(FMath::Abs(NY)<.9,TEXT("The bed is reachable by the deliberate edge turn without a wide direct look sector"));
   int SX=0,SY=0;PC->GetViewportSize(SX,SY);MouseX=FMath::RoundToInt((NX+1)*SX*.5);MouseY=FMath::RoundToInt((NY+1)*SY*.5);UWidgetBlueprintLibrary::SetFocusToGameViewport();PC->SetMouseLocation(MouseX,MouseY);At=Now;Stage=1;return true;
  }
  if(Stage==1&&Now<=At+2.8){PC->SetMouseLocation(MouseX,MouseY);MenuVerify::Run(Rig,TEXT("UpdateDeskLook"));return true;}
