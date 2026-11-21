@@ -488,5 +488,19 @@
     "source": "d2520225c79915c3914e242d678411f6553d27fe",
     "review": "Native graph dumps compared against d21fd9e. Added isOff, WidgetSwitcher desktop/application/back navigation, notebook BackgroundBlur.",
     "resolution": "Keep integrated Powered/ApplyPowerState and event-driven app switcher already fulfilling source behavior. Reject per-tick global lookup/input ownership and background blur because user requests transparent paper. Source remains in merge parent. Exclude Saved/Intermediate/demo map."
+  },
+  "final_finish_validation": {
+    "date": "2026-11-21",
+    "PIE": {
+      "radio_and_circular_input": 34,
+      "terminal_and_physical_eraser": 28,
+      "menu": 38,
+      "transport": 55,
+      "failures": 0
+    },
+    "asset_checks": 57,
+    "blueprint_compile": "0 errors, 0 warnings, 0 failed loads",
+    "shipping": "BuildCookRun SUCCESS; isolated startup responding, window handle 920044, working set 576552960; only release-folder QA processes closed",
+    "limits": "No full story playthrough, no other-PC test; 3 required GDD videos and review screenshots not yet supplied."
   }
 }
