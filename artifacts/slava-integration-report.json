@@ -483,5 +483,10 @@
     ],
     "manual_story_playthrough": false,
     "other_pc": false
+  },
+  "latest_slava_merge": {
+    "source": "d2520225c79915c3914e242d678411f6553d27fe",
+    "review": "Native graph dumps compared against d21fd9e. Added isOff, WidgetSwitcher desktop/application/back navigation, notebook BackgroundBlur.",
+    "resolution": "Keep integrated Powered/ApplyPowerState and event-driven app switcher already fulfilling source behavior. Reject per-tick global lookup/input ownership and background blur because user requests transparent paper. Source remains in merge parent. Exclude Saved/Intermediate/demo map."
   }
 }
