@@ -211,4 +211,12 @@ void Polish(){
  CacheInactiveWidget(Monitor,TEXT("Actor_widget"));CacheInactiveWidget(Notebook,TEXT("PaperWidget"));auto RefreshGraph=Graph(Monitor,TEXT("RefreshUI"));bool Added=false;for(auto N:RefreshGraph->Nodes)if(auto C=Cast<UK2Node_CallFunction>(N))Added|=C->GetFunctionName()==TEXT("RequestRenderUpdate");if(!Added){auto Nodes=RefreshGraph->Nodes;for(auto N:Nodes)if(auto C=Cast<UK2Node_CallFunction>(N))if(C->GetFunctionName()==TEXT("SetActiveWidgetIndex")){auto P=Pin(C,TEXT("then"));auto Links=P->LinkedTo;P->BreakAllPinLinks();auto E=P;Flow(RefreshGraph,E,UWidgetComponent::StaticClass(),TEXT("RequestRenderUpdate"),V(RefreshGraph,TEXT("Actor_widget")));for(auto L:Links)Link(E,L);break;}}Compile(Monitor);Save(Monitor);Compile(Notebook);Save(Notebook);CornerCamera(W);
  check(FEditorFileUtils::SaveLevel(W->PersistentLevel,FPackageName::LongPackageNameToFilename(TEXT("/Game/StationIntegration/StationIntegrationMap"),FPackageName::GetMapPackageExtension())));check(FEditorFileUtils::SaveLevel(W->PersistentLevel,FPackageName::LongPackageNameToFilename(TEXT("/Game/RoomIntegration/RoomIntegrationMap"),FPackageName::GetMapPackageExtension())));UE_LOG(LogTemp,Display,TEXT("TERMINAL POLISH COMPLETE"));
 }
+void PortraitPaper(){
+ auto B=LoadObject<UWidgetBlueprint>(nullptr,TEXT("/Game/My_content/BPS/blocknote_test_2/BP_Blocknote"));check(B);
+ auto Clear=CastChecked<UCanvasPanelSlot>(B->WidgetTree->FindWidget(TEXT("ClearPage"))->Slot);
+ Clear->SetAnchors(FAnchors(1,0));Clear->SetAlignment(FVector2D(1,0));Clear->SetPosition(FVector2D(-12,8));Clear->SetSize(FVector2D(174,42));
+ CastChecked<UCanvasPanelSlot>(B->WidgetTree->FindWidget(TEXT("NotesHeader"))->Slot)->SetSize(FVector2D(480,36));
+ CastChecked<UBorder>(B->WidgetTree->FindWidget(TEXT("Paper_Border")))->SetBrushColor(FLinearColor::Transparent);Compile(B);Save(B);
+ UE_LOG(LogTemp,Display,TEXT("PORTRAIT PAPER COMPLETE"));
+}
 } // namespace

@@ -1,0 +1,16 @@
+newmtl Ivory
+Kd .55 .50 .38
+newmtl Keys
+Kd .7 .65 .52
+newmtl Modifier
+Kd .3 .29 .23
+newmtl Dark
+Kd .06 .055 .045
+newmtl Cable
+Kd .025 .02 .015
+newmtl Labels
+Kd .05 .04 .03
+newmtl EraserPink
+Kd .65 .28 .25
+newmtl Sleeve
+Kd .7 .65 .55

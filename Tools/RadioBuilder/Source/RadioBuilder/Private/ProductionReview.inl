@@ -29,7 +29,7 @@ void Audit(){
  for(auto Path:Paths)if(auto B=LoadObject<UBlueprint>(nullptr,*Path))Dump(B,Dir/(B->GetName()+TEXT(".tsv")));
  for(auto Side:{TEXT("Slava"),TEXT("Base")}){
   const auto Mount=FString(TEXT("/Branch"))+Side+TEXT("/");const auto Folder=FPaths::ProjectSavedDir()/TEXT("TerminalIntegration/BranchReview")/Side;FPackageName::RegisterMountPoint(Mount,Folder+TEXT("/"));
-  for(auto Name:{TEXT("BP_RadioExample"),TEXT("BP_TapeDeckIntegrated"),TEXT("BP_CassetteIntegrated")})if(auto B=LoadObject<UBlueprint>(nullptr,*(Mount+Name+TEXT(".")+Name)))Dump(B,Dir/(FString(Side)+TEXT("_")+Name+TEXT(".tsv")));
+  for(auto Name:{TEXT("BP_RadioExample"),TEXT("BP_TapeDeckIntegrated"),TEXT("BP_CassetteIntegrated"),TEXT("BP_Monitor"),TEXT("WBP_Screen"),TEXT("BP_Blocknote")})if(auto B=LoadObject<UBlueprint>(nullptr,*(Mount+Name+TEXT(".")+Name)))Dump(B,Dir/(FString(Side)+TEXT("_")+Name+TEXT(".tsv")));
  }
  auto W=GEditor->GetEditorWorldContext().World();
  for(TActorIterator<AStaticMeshActor> It(W);It;++It)if(auto Mesh=It->GetStaticMeshComponent()->GetStaticMesh()){
