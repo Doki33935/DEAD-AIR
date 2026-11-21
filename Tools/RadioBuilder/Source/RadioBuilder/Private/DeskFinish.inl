@@ -22,4 +22,3 @@ void Build(){
  UE_LOG(LogTemp,Display,TEXT("DESK FINISH COMPLETE circular viewport coordinates, fullscreen menu, physical eraser"));
 }
 }
-

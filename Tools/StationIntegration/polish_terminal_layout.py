@@ -27,6 +27,6 @@ for map_path in ['/Game/StationIntegration/StationIntegrationMap','/Game/RoomInt
     paper.set_editor_property('blend_mode',u.WidgetBlendMode.TRANSPARENT)
     paper.request_render_update()
     assert paper.get_draw_size().x == 720
-    
+
     assert u.EditorLoadingAndSavingUtils.save_map(world,map_path)
 u.log('TERMINAL LAYOUT POLISH COMPLETE')

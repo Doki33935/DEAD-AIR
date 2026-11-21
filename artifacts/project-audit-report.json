@@ -1184,5 +1184,25 @@
     "shipping_build": "success",
     "development_build": "success",
     "manual_story_playthrough": false
+  },
+  "finish_cleanup": {
+    "date": "2026-11-21",
+    "removed_packages": [
+      "/Game/Med_PC_Mouse/Materials/M_Med_PC_Mouse",
+      "/Game/Med_PC_Mouse/StaticMesh/SM_Med_PC_Mouse",
+      "/Game/Med_PC_Mouse/Textures/T_Med_PC_Mouse_Roughness",
+      "/Game/Med_PC_Mouse/Textures/T_Med_PC_Mouse_Normal",
+      "/Game/Med_PC_Mouse/Textures/T_Med_PC_Mouse_Metallic",
+      "/Game/Med_PC_Mouse/Textures/T_Med_PC_Mouse_Height",
+      "/Game/Med_PC_Mouse/Textures/T_Med_PC_Mouse_Emissive",
+      "/Game/Med_PC_Mouse/Textures/T_Med_PC_Mouse_BaseColor",
+      "/Game/Med_PC_Mouse/Textures/T_Med_PC_Mouse_AO",
+      "/Game/RoomArt/Keyboard/T_Keyboard_orm",
+      "/Game/RoomArt/Keyboard/T_Keyboard_normal",
+      "/Game/RoomArt/Keyboard/T_Keyboard_color",
+      "/Game/RoomArt/Keyboard/SM_KeyboardCC0",
+      "/Game/RoomArt/Keyboard/M_KeyboardCC0"
+    ],
+    "basis": "All five UE registry dependency categories from both room maps, main menu, GameInstance and GameMode; no remaining root references. Prior step also removed four unused radio imports and five removed tower resources."
   }
 }

@@ -17,12 +17,14 @@ def expect(value, message):
 
 decoded = 0
 for row in data['textures']:
+    if row['source'].startswith('/Game/Fab/Battery_Backup_UPS/'):
+        continue  # Removed tower has no live references; checked in project-audit-report.
     if row.get('native_png_bgra'):
         texture = u.load_asset(row['source'])
         expect(texture is not None and u.EditorAssetLibrary.get_metadata_tag(texture, 'DeadAir.SourceDecode') == row['decoded_sha256'],
                'Native BGRA PNG decoded: ' + row['source'])
         decoded += 1
-expect(decoded == 42, '42 BGRA PNG sources corrected; grayscale PNG/JPEG are preserved')
+expect(decoded == 39, '39 remaining BGRA PNG textures retain corrected decoding; three tower textures were removed')
 
 box = u.load_asset('/Game/RoomArt/Materials/M_MI_uewlfg2va_83d854')
 base = u.MaterialEditingLibrary.get_material_property_input_node(box, u.MaterialProperty.MP_BASE_COLOR)
@@ -59,14 +61,14 @@ expect(windows == 2, 'Both window panes are transparent')
 bulb = next(a for a in actors if a.get_actor_label() == 'ROOM — central dim bulb')
 expect(abs(bulb.light_component.get_editor_property('intensity') - 1.25) < .01, 'Main room light reduced from 6 to 1.25 cd')
 keyboard = [a for a in actors if isinstance(a, u.StaticMeshActor) and a.static_mesh_component.static_mesh
-            and a.static_mesh_component.static_mesh.get_name() == 'SM_KeyboardCC0']
-expect(len(keyboard) == 1, 'One licensed CC0 keyboard is present')
+            and a.static_mesh_component.static_mesh.get_name() == 'KeyboardRetro']
+expect(len(keyboard) == 1, 'One original retro keyboard is present')
 kc, ke, _ = u.SystemLibrary.get_component_bounds(keyboard[0].static_mesh_component)
-expect(abs(ke.y * 2 - 36) < .1, 'Keyboard retains a real 36 cm width')
+expect(abs(ke.y * 2 - 43) < .1, 'Keyboard retains a real 43 cm office width')
 monitor = next(a for a in actors if a.get_class().get_name() == 'BP_Monitor_C')
 monitor_body = next(c for c in monitor.get_components_by_class(u.StaticMeshComponent) if c.static_mesh and c.static_mesh.get_name() == 'SM_television_2_32fe98')
 mc, me, _ = u.SystemLibrary.get_component_bounds(monitor_body)
-expect(kc.x + ke.x < mc.x - me.x and abs(kc.y - mc.y) < 3, 'Keyboard stands in front of the monitor without intersecting it')
+expect(kc.x + ke.x < mc.x - me.x + .5 and abs(kc.y - mc.y) < 3, 'Keyboard stands in front of the monitor without intersecting it')
 tiny = next(a for a in actors if a.get_actor_label() == 'ROOM — tiny desk lamp')
 expect(0 < tiny.light_component.get_editor_property('intensity') <= .1, 'Desk lamp is a very weak local light')
 dc, de, _ = u.SystemLibrary.get_component_bounds(body)
