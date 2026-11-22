@@ -517,5 +517,36 @@
     },
     "screenshots": "Saved/TerminalChecks and Saved/MenuChecks; reviewed locally",
     "scope": "Editor/project assets updated; packaged Shipping from previous checkpoint is not refreshed by this UI patch."
+  },
+  "menu_edge_and_placement": {
+    "date": "2026-11-22",
+    "menu_verify": {
+      "checks": 38,
+      "failures": 0
+    },
+    "transport_verify": {
+      "checks": 55,
+      "failures": 0
+    },
+    "right_edge": "Full black by 95% menu canvas width, no image stretching; gameplay screenshot reviewed without edge overlay.",
+    "lamp_gap_x_cm": 5.62568,
+    "pencil_holder": [
+      480,
+      362,
+      98.224
+    ],
+    "limits": "Existing Shipping package predates this scene/menu edit.",
+    "wide_menu_verify": {
+      "viewport": [
+        1440,
+        608
+      ],
+      "frame_including_window": [
+        1446,
+        648
+      ],
+      "checks": 38,
+      "failures": 0
+    }
   }
 }

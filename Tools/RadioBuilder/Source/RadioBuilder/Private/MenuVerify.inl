@@ -1,4 +1,5 @@
 // Editor-only integration checks. Use a unique SaveGame namespace; never touch player slots.
+#include "Settings/LevelEditorPlaySettings.h"
 namespace MenuVerify {
 UObject* Obj(UObject* O,const TCHAR* N){if(!O)return nullptr;auto P=FindFProperty<FObjectProperty>(O->GetClass(),N);checkf(P,TEXT("Verification expected property %s on %s"),N,*O->GetClass()->GetName());return P->GetObjectPropertyValue_InContainer(O);}
 double Num(UObject* O,const TCHAR* N){return FindFProperty<FDoubleProperty>(O->GetClass(),N)->GetPropertyValue_InContainer(O);}
@@ -14,7 +15,7 @@ bool Tick(){
  auto Finish=[&](){UE_LOG(LogTemp,Display,TEXT("MENU VERIFY COMPLETE: %d checks, %d failures, namespace=%s"),Checks,Failed,*Prefix);Stage=99;At=FPlatformTime::Seconds();GEditor->RequestEndPlayMap();};
  if(Stage==99){if(!GEditor->PlayWorld&&FPlatformTime::Seconds()>At+2){FPlatformMisc::RequestExit(false);return false;}return true;}
  if(FPlatformTime::Seconds()-Started>100){Expect(false,TEXT("Integration timeout"));Finish();return true;}
- if(!Requested){GetMutableDefault<UEditorPerformanceSettings>()->bThrottleCPUWhenNotForeground=false;FRequestPlaySessionParams Params;Params.GlobalMapOverride=TEXT("/Game/UI/MainMenuMap");GEditor->RequestPlaySession(Params);Requested=true;return true;}
+ if(!Requested){GetMutableDefault<UEditorPerformanceSettings>()->bThrottleCPUWhenNotForeground=false;FRequestPlaySessionParams Params;Params.GlobalMapOverride=TEXT("/Game/UI/MainMenuMap");if(FParse::Param(FCommandLine::Get(),TEXT("WideMenuCheck"))){auto Settings=DuplicateObject<ULevelEditorPlaySettings>(GetDefault<ULevelEditorPlaySettings>(),GetTransientPackage());Settings->AddToRoot();Settings->NewWindowWidth=1440;Settings->NewWindowHeight=608;Params.EditorPlaySettings=Settings;}GEditor->RequestPlaySession(Params);Requested=true;return true;}
  auto W=GEditor->PlayWorld;if(!W)return true;
  if(!PrefixSet&&W->GetGameInstance()){String(W->GetGameInstance(),TEXT("StoragePrefix"),Prefix);PrefixSet=true;}
  AActor* M=nullptr;for(TActorIterator<AActor> It(W);It;++It)if(It->GetClass()->GetName()==TEXT("BP_MenuManager_C"))M=*It;
