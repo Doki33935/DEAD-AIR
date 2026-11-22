@@ -1,4 +1,7 @@
 #include "Components/ScaleBoxSlot.h"
+#include "Fonts/FontMeasure.h"
+#include "Framework/Application/SlateApplication.h"
+#include "Rendering/SlateRenderer.h"
 #include "K2Node_InputKey.h"
 #include "Materials/MaterialInstanceConstant.h"
 #include "UObject/Linker.h"
@@ -174,11 +177,56 @@ void AlignMenuPages()
  SaveAsset(Menu);
 }
 
+void FormatPauseMenu()
+{
+ auto* Menu = LoadObject<UWidgetBlueprint>(nullptr, TEXT("/Game/UI/WBP_StationMenu"));
+ check(Menu);
+ UWidgetTree* Tree = Menu->WidgetTree;
+ auto* Panel = CastChecked<UCanvasPanelSlot>(Tree->FindWidget(TEXT("Panel_1"))->Slot);
+ const auto Measure = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
+ TArray<UCanvasPanelSlot*> Rows;
+ double Width = 0;
+ double Left = 0;
+ for (const TCHAR* Name : {TEXT("PauseResume"), TEXT("PauseSave"), TEXT("PauseLoad"),
+                           TEXT("PauseSettings"), TEXT("PauseMain"), TEXT("PauseExit")})
+ {
+  auto* Button = CastChecked<UButton>(Tree->FindWidget(Name));
+  auto* Text = CastChecked<UTextBlock>(Button->GetContent());
+  auto* TextSlot = CastChecked<UButtonSlot>(Text->Slot);
+  Text->SetAutoWrapText(false);
+  FindFProperty<FFloatProperty>(Text->GetClass(), TEXT("WrapTextAt"))->SetPropertyValue_InContainer(Text, 0);
+  TextSlot->SetPadding(FMargin(0));
+  TextSlot->SetHorizontalAlignment(HAlign_Left);
+  TextSlot->SetVerticalAlignment(VAlign_Center);
+
+  auto* Row = CastChecked<UCanvasPanelSlot>(Button->Slot);
+  if (Rows.IsEmpty()) Left = Row->GetPosition().X;
+  Rows.Add(Row);
+  const auto& Style = Button->WidgetStyle;
+  const double Padding = FMath::Max(Style.NormalPadding.GetTotalSpaceAlong<Orient_Horizontal>(),
+                                    Style.PressedPadding.GetTotalSpaceAlong<Orient_Horizontal>());
+  const double Required = FMath::CeilToDouble(Measure->Measure(Text->GetText(), Text->Font).X + Padding) + 4;
+  Width = FMath::Max3(Width, Required, Row->GetSize().X);
+ }
+ for (auto* Row : Rows)
+ {
+  Row->SetPosition(FVector2D(Left, Row->GetPosition().Y));
+  Row->SetSize(FVector2D(Width, Row->GetSize().Y));
+ }
+ const auto PanelSize = Panel->GetSize();
+ Panel->SetSize(FVector2D(FMath::Max(PanelSize.X, Left + Width + 16), PanelSize.Y));
+ FBlueprintEditorUtils::MarkBlueprintAsModified(Menu);
+ Compile(Menu);
+ SaveAsset(Menu);
+ UE_LOG(LogTemp, Display, TEXT("PAUSE MENU FORMAT COMPLETE: row width %.0f, panel width %.0f"), Width, Panel->GetSize().X);
+}
+
 void Build()
 {
  BuildDeckLabels();
  BuildEscapePause();
  AlignMenuPages();
+ FormatPauseMenu();
  UE_LOG(LogTemp, Display, TEXT("DESK CONTROLS FINISH COMPLETE"));
 }
 }

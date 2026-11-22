@@ -23,6 +23,31 @@ void PressEscape(UWorld* World){
  Viewport->InputKey(FInputKeyEventArgs(Viewport->Viewport,0,EKeys::Escape,IE_Pressed));
  Viewport->InputKey(FInputKeyEventArgs(Viewport->Viewport,0,EKeys::Escape,IE_Released));
 }
+bool PauseRowsFit(UUserWidget* Menu){
+ auto* Panel=Menu->GetWidgetFromName(TEXT("Panel_1"));
+ const auto& PanelGeometry=Panel->GetPaintSpaceGeometry();
+ const double PanelRight=PanelGeometry.LocalToAbsolute(PanelGeometry.GetLocalSize()).X;
+ double PreviousBottom=0;
+ double FirstLeft=0;
+ for(const TCHAR* Name:{TEXT("PauseResume"),TEXT("PauseSave"),TEXT("PauseLoad"),TEXT("PauseSettings"),TEXT("PauseMain"),TEXT("PauseExit")}){
+  auto* Button=CastChecked<UButton>(Menu->GetWidgetFromName(Name));
+  auto* Label=CastChecked<UTextBlock>(Button->GetContent());
+  const auto& LabelGeometry=Label->GetPaintSpaceGeometry();
+  const auto Position=LabelGeometry.LocalToAbsolute(FVector2D::ZeroVector);
+  const auto End=LabelGeometry.LocalToAbsolute(Label->GetDesiredSize());
+  const auto& RowGeometry=Button->GetPaintSpaceGeometry();
+  const auto RowEnd=RowGeometry.LocalToAbsolute(RowGeometry.GetLocalSize());
+  if(!PreviousBottom)FirstLeft=Position.X;
+  if(Label->GetAutoWrapText()||Label->GetWrapTextAt()>0||End.X<=Position.X||End.X>FMath::Min(PanelRight,RowEnd.X)+2||
+     Position.Y<PreviousBottom-2||!FMath::IsNearlyEqual(Position.X,FirstLeft,2.0)){
+   UE_LOG(LogTemp,Display,TEXT("PAUSE ROW %s: label %s to %s, row end %s, panel right %.1f, previous bottom %.1f"),
+          Name,*Position.ToString(),*End.ToString(),*RowEnd.ToString(),PanelRight,PreviousBottom);
+   return false;
+  }
+  PreviousBottom=End.Y;
+ }
+ return true;
+}
 bool Tick(){
  static int Stage=0,Checks=0,Failed=0;static bool Requested=false,Prefixed=false;static double At=0,Started=FPlatformTime::Seconds();static FString Prefix=FString::Printf(TEXT("DA_INTERACT_QA_%lld"),FDateTime::Now().GetTicks());
  auto Now=FPlatformTime::Seconds();auto Expect=[&](bool Good,const TCHAR* Label){Checks++;if(!Good)Failed++;UE_LOG(LogTemp,Display,TEXT("INTERACTION VERIFY %s: %s"),Good?TEXT("PASS"):TEXT("FAIL"),Label);};auto Finish=[&](){UE_LOG(LogTemp,Display,TEXT("INTERACTION VERIFY COMPLETE: %d checks, %d failures"),Checks,Failed);Stage=99;At=Now;GEditor->RequestEndPlayMap();};
@@ -65,6 +90,7 @@ bool Tick(){
   const auto& Panel=Menu->GetWidgetFromName(TEXT("Panel_1"))->GetCachedGeometry();
   const auto& Viewport=Menu->GetWidgetFromName(TEXT("MenuViewport"))->GetCachedGeometry();
   Expect(FMath::IsNearlyEqual(Panel.GetAbsolutePosition().X,Viewport.GetAbsolutePosition().X,1.0),TEXT("Pause controls are aligned to the viewport's left edge"));
+  Expect(PauseRowsFit(Menu),TEXT("All six pause labels fit in one line with a common left edge and no overlap"));
   PresentationPhoto(TEXT("pause-left.png"),true);At=Now;Stage=53;return true;}
  if(Stage==53&&Now>At+.2){auto* Menu=CastChecked<UUserWidget>(Obj(Manager,TEXT("View")));CastChecked<UButton>(Menu->GetWidgetFromName(TEXT("PauseResume")))->OnClicked.Broadcast();At=Now;Stage=6;return true;}
  if(Stage==6&&Now>At+.3){Expect(Flag(DeckActor,TEXT("ControlsEnabled")),TEXT("Returning from menu restores only the active instrument gates"));InteractionAccess::Back(PC);At=Now;Stage=7;return true;}

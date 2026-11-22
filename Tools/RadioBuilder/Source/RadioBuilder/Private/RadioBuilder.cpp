@@ -196,6 +196,7 @@ public:
   if(Param(TEXT("InstrumentPresentation")))Once([](){InstrumentPresentation::Build();});
   if(Param(TEXT("MenuViewportFinish")))Once([](){InstrumentPresentation::BuildMenuViewport();});
   if(Param(TEXT("DeskControlsFinish")))Once([](){DeskControlsFinish::Build();});
+  if(Param(TEXT("PauseMenuFinish")))Once([](){DeskControlsFinish::FormatPauseMenu();});
   if(Param(TEXT("TerminalUpgrade")))Once([](){TerminalPersistence::Upgrade();});
   if(Param(TEXT("TerminalAuthoring")))Once([](){TerminalIntegration::Build();});
   if(Param(TEXT("ProductionProfile")))Check([](){return ProductionReview::Profile();});

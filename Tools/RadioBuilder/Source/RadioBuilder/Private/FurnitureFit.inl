@@ -25,15 +25,24 @@ bool SeatAudit(){
  auto Photo=[&](const TCHAR* Name){auto Dir=FPaths::ProjectSavedDir()/TEXT("FurnitureFit");IFileManager::Get().MakeDirectory(*Dir,true);FScreenshotRequest::RequestScreenshot(Dir/Name,false,false);};
  auto TapeGap=[&](){FHitResult H;const auto C=Shell->Bounds.Origin;return Trace(Table,C,110,80,H)?Shell->Bounds.Origin.Z-Shell->Bounds.BoxExtent.Z-H.ImpactPoint.Z:DBL_MAX;};
  if(Stage==0){
-  int Towers=0,Props=0;
-  for(TActorIterator<AStaticMeshActor> It(W);It;++It)if(auto M=It->GetStaticMeshComponent()->GetStaticMesh()){
-   auto Name=M->GetName();if(Name==TEXT("SM_scene_50c5ec"))Towers++;
-   if(Name.Contains(TEXT("Headset"))||Name.Contains(TEXT("notepad"))||Name.Contains(TEXT("television"))||Name==TEXT("SM_KeyboardCC0")||Name==TEXT("SM_Med_PC_Mouse")){
-    Props++;auto B=It->GetStaticMeshComponent()->Bounds;bool Supported=true;for(double DX:{-.9,0.,.9})for(double DY:{-.9,0.,.9}){FHitResult H;auto P=B.Origin+FVector(DX*B.BoxExtent.X,DY*B.BoxExtent.Y,0);Supported&=Trace(Table,P,160,0,H)&&FMath::Abs(B.Origin.Z-B.BoxExtent.Z-H.ImpactPoint.Z-.02)<.03;}
-    Expect(Supported,*FString::Printf(TEXT("%s rests on tabletop across its footprint"),*Name));
+  int RemovedProps=0,Props=0;
+  for(TActorIterator<AActor> It(W);It;++It){
+   TArray<UStaticMeshComponent*> Parts;It->GetComponents(Parts);
+   for(auto* Part:Parts)if(auto Mesh=Part->GetStaticMesh()){
+    auto Name=Mesh->GetName();if(Name==TEXT("SM_scene_50c5ec")||Name==TEXT("SM_Headset_643eb9"))RemovedProps++;
+    const bool Notebook=Name.Contains(TEXT("notepad"));
+    if(Notebook||Name.Contains(TEXT("television"))||Name==TEXT("KeyboardRetro")||Name==TEXT("MouseRetro")){
+     Props++;
+     const auto Bounds=Part->Bounds;
+     const auto HasContact=[&](const FVector& Point){FHitResult Hit;return Trace(Table,Point,160,0,Hit)&&FMath::Abs(Bounds.GetBox().Min.Z-Hit.ImpactPoint.Z-.02)<.03;};
+     bool Supported=HasContact(Bounds.Origin);
+     // The rotated notebook's world-aligned bounds include space outside its physical corners.
+     if(!Notebook)for(double X:{-.9,.9})for(double Y:{-.9,.9})Supported&=HasContact(Bounds.Origin+Bounds.BoxExtent*FVector(X,Y,0));
+     Expect(Supported,*FString::Printf(TEXT("%s rests on the tabletop"),*Name));
+    }
    }
   }
-  Expect(Props==5&&Towers==0,TEXT("All five computer props exist and system unit is absent"));
+  Expect(Props==4&&RemovedProps==0,TEXT("All four desk props exist with the system unit and headphones removed"));
   FHitResult H;Expect(Trace(Table,FVector(456,256,0),160,0,H)&&FMath::Abs(H.ImpactPoint.Z-89.656)<.02,TEXT("Expanded tabletop has collision at its new front inner corner"));
   Expect(FMath::Abs(TapeGap()-.02)<.03,TEXT("Loose cassette rests on the real tabletop"));
   for(TActorIterator<APointLight> It(W);It;++It)if(It->GetActorLabel()==TEXT("ROOM — central dim bulb")){auto L=It->GetLightComponent();Expect(L->bUseTemperature&&FMath::Abs(L->Temperature-3300)<1&&FMath::Abs(L->Intensity-1.25)<.01,TEXT("Ceiling bulb is warm 3300 K at the original dim intensity"));}
@@ -60,7 +69,7 @@ void Audit(){
  auto W=GEditor->GetEditorWorldContext().World();check(W);auto Dir=FPaths::ProjectSavedDir()/TEXT("FurnitureFit");IFileManager::Get().MakeDirectory(*Dir,true);TArray<FString> Rows;
  for(TActorIterator<AActor> It(W);It;++It){auto A=*It;TArray<UStaticMeshComponent*> Components;A->GetComponents(Components);
   for(auto C:Components)if(auto Mesh=C->GetStaticMesh()){
-   auto Name=Mesh->GetName();bool Table=Name.Contains(TEXT("Стол2"));bool Deck=A->GetClass()->GetName()==TEXT("BP_TapeDeckIntegrated_C");bool Tape=A->GetClass()->GetName()==TEXT("BP_CassetteIntegrated_C");bool Prop=Name.Contains(TEXT("Headset"))||Name.Contains(TEXT("notepad"))||Name.Contains(TEXT("television"))||Name.Contains(TEXT("Keyboard"))||Name==TEXT("SM_scene_50c5ec");if(!Table&&!Deck&&!Tape&&!Prop)continue;
+   auto Name=Mesh->GetName();bool Table=Name.Contains(TEXT("Стол2"));bool Deck=A->GetClass()->GetName()==TEXT("BP_TapeDeckIntegrated_C");bool Tape=A->GetClass()->GetName()==TEXT("BP_CassetteIntegrated_C");bool Prop=Name.Contains(TEXT("notepad"))||Name.Contains(TEXT("television"))||Name.Contains(TEXT("Keyboard"))||Name==TEXT("SM_scene_50c5ec");if(!Table&&!Deck&&!Tape&&!Prop)continue;
    Rows.Add(FString::Printf(TEXT("COMP\t%s\t%s\t%s\t%s\t%s\t%s"),*A->GetActorLabel(),*C->GetName(),*Mesh->GetPathName(),*C->Bounds.Origin.ToString(),*C->Bounds.BoxExtent.ToString(),*C->GetComponentTransform().ToHumanReadableString()));
    for(int I=0;I<C->GetNumMaterials();I++)if(auto M=C->GetMaterial(I))Rows.Add(FString::Printf(TEXT("MAT\t%s\t%s\t%d\t%s\t%d"),*A->GetActorLabel(),*C->GetName(),I,*M->GetPathName(),int(M->GetBlendMode())));
    if(Table||Deck||Tape){auto MD=Mesh->GetMeshDescription(0);if(!MD)continue;FStaticMeshAttributes Attr(*MD);auto Pos=Attr.GetVertexPositions();auto UV=Attr.GetVertexInstanceUVs();TArray<FString> Triangles;

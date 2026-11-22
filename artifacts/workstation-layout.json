@@ -7,12 +7,6 @@
       "gap_cm": 0.01999999999999602
     },
     {
-      "mesh": "SM_Headset_643eb9",
-      "bottom_cm": 89.675685885,
-      "surface_cm": 89.655685885,
-      "gap_cm": 0.01999999999999602
-    },
-    {
       "mesh": "SM_single_spiral_notepad_c51708",
       "bottom_cm": 89.675685885,
       "surface_cm": 89.655685885,
@@ -37,6 +31,7 @@
   "cassette_tray_relative_z": 2.921684380813759,
   "central_temperature_kelvin": 3300,
   "system_unit_removed": true,
+  "headphones_removed": true,
   "computer_top_width_cm": 100.15,
   "computer_top_front_y_cm": 255,
   "radio_body_centre_cm": [
@@ -53,11 +48,6 @@
   "lamp_candela": 0.08,
   "lamp_radius_cm": 100,
   "prop_actor_positions": {
-    "SM_Headset_643eb9": [
-      503.0,
-      273.0,
-      93.48885727171876
-    ],
     "SM_single_spiral_notepad_c51708": [
       478.0,
       345.0,

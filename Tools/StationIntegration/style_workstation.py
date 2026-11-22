@@ -12,7 +12,7 @@ def centre(a,name):return u.SystemLibrary.get_component_bounds(component(a,name)
 # Move complete actors: controls, audio and their owned close-up camera follow together.
 rc=centre(radio,'Radio_Body');radio.set_actor_location(radio.get_actor_location()+u.Vector(498-rc.x,404-rc.y,0),False,True)
 dc=centre(deck,'Base_dec');deck.set_actor_location(deck.get_actor_location()+u.Vector(414-dc.x,402-dc.y,0),False,True)
-positions={'SM_Headset_643eb9':u.Vector(503,273,92),'SM_single_spiral_notepad_c51708':u.Vector(478,345,91.13720454),'SM_pencil_holder':u.Vector(422,439,98),'SM_SM_yghlabs_tier_2_63a59e':u.Vector(447,410,90)}
+positions={'SM_single_spiral_notepad_c51708':u.Vector(478,345,91.13720454),'SM_pencil_holder':u.Vector(422,439,98),'SM_SM_yghlabs_tier_2_63a59e':u.Vector(447,410,90)}
 for actor in actors:
  if isinstance(actor,u.StaticMeshActor) and actor.static_mesh_component.static_mesh:
   name=actor.static_mesh_component.static_mesh.get_name()
@@ -48,7 +48,7 @@ contacts=[]
 for actor in actors:
  if not isinstance(actor,u.StaticMeshActor) or not actor.static_mesh_component.static_mesh:continue
  name=actor.static_mesh_component.static_mesh.get_name()
- if name not in ['SM_Headset_643eb9','SM_single_spiral_notepad_c51708','SM_KeyboardCC0','SM_Med_PC_Mouse','SM_television_2_32fe98']:continue
+ if name not in ['SM_single_spiral_notepad_c51708','SM_KeyboardCC0','SM_Med_PC_Mouse','SM_television_2_32fe98']:continue
  c,e,_=u.SystemLibrary.get_component_bounds(actor.static_mesh_component)
  height=table_height(c.x,c.y)
  for dx in [-.9,0,.9]:
