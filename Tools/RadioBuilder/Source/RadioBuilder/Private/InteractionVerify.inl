@@ -1,5 +1,8 @@
 // Structural and input checks for the new ownership boundary, in a real PIE world.
 #include "Engine/LocalPlayer.h"
+#include "Engine/GameViewportClient.h"
+#include "Framework/Commands/InputBindingManager.h"
+#include "Framework/Commands/UICommandInfo.h"
 #include "SceneView.h"
 
 namespace InteractionVerify {
@@ -10,10 +13,15 @@ bool FillsViewport(APlayerController* PC){
  return LocalPlayer&&LocalPlayer->ViewportClient&&LocalPlayer->GetProjectionData(LocalPlayer->ViewportClient->Viewport,Projection)
   &&Projection.GetViewRect()==Projection.GetConstrainedViewRect();
 }
-void PresentationPhoto(const TCHAR* Name){
+void PresentationPhoto(const TCHAR* Name,bool ShowUI=false){
  auto Dir=FPaths::ProjectSavedDir()/TEXT("InstrumentFinish")/(FParse::Param(FCommandLine::Get(),TEXT("WideMenuCheck"))?TEXT("Wide"):TEXT("Standard"));
  IFileManager::Get().MakeDirectory(*Dir,true);
- FScreenshotRequest::RequestScreenshot(Dir/Name,false,false);
+ FScreenshotRequest::RequestScreenshot(Dir/Name,ShowUI,false);
+}
+void PressEscape(UWorld* World){
+ auto* Viewport=World->GetGameViewport();check(Viewport&&Viewport->Viewport);
+ Viewport->InputKey(FInputKeyEventArgs(Viewport->Viewport,0,EKeys::Escape,IE_Pressed));
+ Viewport->InputKey(FInputKeyEventArgs(Viewport->Viewport,0,EKeys::Escape,IE_Released));
 }
 bool Tick(){
  static int Stage=0,Checks=0,Failed=0;static bool Requested=false,Prefixed=false;static double At=0,Started=FPlatformTime::Seconds();static FString Prefix=FString::Printf(TEXT("DA_INTERACT_QA_%lld"),FDateTime::Now().GetTicks());
@@ -26,6 +34,8 @@ bool Tick(){
  auto Rig=InteractionAccess::Find(PC,TEXT("BP_DeskWorkstationRig_C"));auto RadioActor=InteractionAccess::Find(PC,TEXT("BP_RadioIntegrated_C"));auto DeckActor=InteractionAccess::Find(PC,TEXT("BP_TapeDeckIntegrated_C"));if(!Rig||!RadioActor||!DeckActor||!Obj(PC,TEXT("View")))return true;
  auto Contract=LoadObject<UBlueprint>(nullptr,TEXT("/Game/Interaction/BPI_Instrument"));auto Mode=[&](){return FindFProperty<FIntProperty>(Rig->GetClass(),TEXT("CameraMode"))->GetPropertyValue_InContainer(Rig);};
  if(Stage==1&&Now>At+3){
+  const auto Stop=FInputBindingManager::Get().FindCommandInContext(TEXT("PlayWorld"),TEXT("StopPlaySession"));
+  Expect(Stop&&Stop->GetActiveChord(EMultipleKeyBindingIndex::Primary)->Key==EKeys::Escape&&Stop->GetActiveChord(EMultipleKeyBindingIndex::Primary)->NeedsShift(),TEXT("The editor reserves Shift+Escape for stopping preview"));
   Expect(PC->GetClass()->GetName()==TEXT("BP_OperatorController_C"),TEXT("The game spawns the dedicated mouse interaction controller"));Expect(RadioActor->GetClass()->ImplementsInterface(Contract->GeneratedClass)&&DeckActor->GetClass()->ImplementsInterface(Contract->GeneratedClass),TEXT("Both instruments implement the same contract"));
   auto BP=CastChecked<UBlueprint>(Rig->GetClass()->ClassGeneratedBy);bool DeviceFree=true;for(auto Vv:BP->NewVariables)if(Vv.VarName==TEXT("RadioReference")||Vv.VarName==TEXT("DeckReference")||Vv.VarName==TEXT("View"))DeviceFree=false;Expect(DeviceFree,TEXT("Camera rig has no device or HUD member references"));
   bool CameraOnly=true;TArray<UEdGraph*> GS;BP->GetAllGraphs(GS);for(auto G:GS)for(auto N:G->Nodes)if(auto C=Cast<UK2Node_CallFunction>(N))if(C->GetFunctionName()==TEXT("LineTraceSingle")||C->GetFunctionName()==TEXT("SetCollisionEnabled")||C->GetFunctionName()==TEXT("WasInputKeyJustPressed"))CameraOnly=false;Expect(CameraOnly,TEXT("Camera graph contains no selection trace, click dispatch or button gates"));
@@ -46,9 +56,20 @@ bool Tick(){
  if(Stage==5&&Now>At+.6){Expect(Flag(DeckActor,TEXT("ControlsEnabled"))&&PC->bShowMouseCursor,TEXT("Deck focus enables physical transport after the blend"));Expect(FillsViewport(PC),TEXT("Deck close-up uses the entire viewport"));
   for(const auto& Part:{TPair<const TCHAR*,const TCHAR*>(TEXT("Base_dec"),TEXT("M_DeckBodyTextured")),{TEXT("Detail_Решетка"),TEXT("M_DeckGrilleTextured")},{TEXT("button_1"),TEXT("M_DeckKeysTextured")}}){auto* Mesh=CastChecked<UStaticMeshComponent>(Obj(DeckActor,Part.Key));Expect(Mesh->GetMaterial(0)&&Mesh->GetMaterial(0)->GetFName()==Part.Value,Part.Value);}
   PresentationPhoto(TEXT("deck-close-up.png"));At=Now;Stage=51;return true;}
- if(Stage==51&&Now>At+.3){Expect(CastChecked<UPrimitiveComponent>(Obj(RadioActor,TEXT("Click_Power")))->GetCollisionEnabled()==ECollisionEnabled::NoCollision,TEXT("Radio buttons are disabled while the deck is focused"));Run(Manager,TEXT("OpenPause"));Expect(!InteractionAccess::FocusActor(PC,RadioActor),TEXT("Menu pause prevents instrument focus"));Run(Manager,TEXT("ResumeGame"));At=Now;Stage=6;return true;}
+ if(Stage==51&&Now>At+.3){Expect(CastChecked<UPrimitiveComponent>(Obj(RadioActor,TEXT("Click_Power")))->GetCollisionEnabled()==ECollisionEnabled::NoCollision,TEXT("Radio buttons are disabled while the deck is focused"));PressEscape(W);At=Now;Stage=52;return true;}
+ if(Stage==52&&Now>At+.25){
+  auto* Menu=CastChecked<UUserWidget>(Obj(Manager,TEXT("View")));
+  auto* Pages=CastChecked<UWidgetSwitcher>(Menu->GetWidgetFromName(TEXT("Pages")));
+  Expect(W->IsPaused()&&Pages->GetActiveWidgetIndex()==1&&PC->bShowMouseCursor,TEXT("Escape reaches the game viewport and opens pause while the deck is focused"));
+  Expect(!Flag(DeckActor,TEXT("ControlsEnabled"))&&!InteractionAccess::FocusActor(PC,RadioActor),TEXT("Menu pause disables transport and prevents instrument focus"));
+  const auto& Panel=Menu->GetWidgetFromName(TEXT("Panel_1"))->GetCachedGeometry();
+  const auto& Viewport=Menu->GetWidgetFromName(TEXT("MenuViewport"))->GetCachedGeometry();
+  Expect(FMath::IsNearlyEqual(Panel.GetAbsolutePosition().X,Viewport.GetAbsolutePosition().X,1.0),TEXT("Pause controls are aligned to the viewport's left edge"));
+  PresentationPhoto(TEXT("pause-left.png"),true);At=Now;Stage=53;return true;}
+ if(Stage==53&&Now>At+.2){auto* Menu=CastChecked<UUserWidget>(Obj(Manager,TEXT("View")));CastChecked<UButton>(Menu->GetWidgetFromName(TEXT("PauseResume")))->OnClicked.Broadcast();At=Now;Stage=6;return true;}
  if(Stage==6&&Now>At+.3){Expect(Flag(DeckActor,TEXT("ControlsEnabled")),TEXT("Returning from menu restores only the active instrument gates"));InteractionAccess::Back(PC);At=Now;Stage=7;return true;}
- if(Stage==7&&Now>At+.6){Expect(Mode()==0&&!Flag(DeckActor,TEXT("ControlsEnabled")),TEXT("Repeated focus/return cycle leaves the desk ready"));Finish();return true;}
+ if(Stage==7&&Now>At+.6){Expect(Mode()==0&&!Flag(DeckActor,TEXT("ControlsEnabled")),TEXT("Repeated focus/return cycle leaves the desk ready"));PressEscape(W);At=Now;Stage=8;return true;}
+ if(Stage==8&&Now>At+.2){Expect(W->IsPaused()&&PC->bShowMouseCursor&&!Obj(PC,TEXT("HoveredInstrument")),TEXT("Escape also pauses from the desk and clears the hover"));Finish();return true;}
  return true;
 }
 }

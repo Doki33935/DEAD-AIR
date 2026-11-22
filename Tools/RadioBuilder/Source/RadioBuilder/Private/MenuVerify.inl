@@ -46,6 +46,7 @@ bool Tick(){
   const auto ArtMin=Artwork.LocalToAbsolute(FVector2D::ZeroVector),ArtMax=Artwork.LocalToAbsolute(Artwork.GetLocalSize());
   Expect(ArtMin.X<=FrameMin.X+1&&ArtMin.Y<=FrameMin.Y+1&&ArtMax.X>=FrameMax.X-1&&ArtMax.Y>=FrameMax.Y-1,TEXT("Menu video covers the entire viewport"));
   Expect(FMath::IsNearlyEqual((ArtMax.X-ArtMin.X)/(ArtMax.Y-ArtMin.Y),16./9.,.01),TEXT("Menu video preserves source proportions"));
+  Expect(FMath::IsNearlyEqual(Widget(TEXT("Panel_0"))->GetCachedGeometry().GetAbsolutePosition().X,FrameMin.X,1.0),TEXT("Main menu controls are aligned to the viewport's left edge"));
   auto Movie=LoadObject<UMediaPlayer>(nullptr,TEXT("/Game/UI/Media/MP_MenuBackground.MP_MenuBackground"));Expect(Movie&&Movie->IsPlaying()&&Movie->GetVideoTrackDimensions(INDEX_NONE,INDEX_NONE).X>0,TEXT("Video decodes and plays on current RHI"));
   Expect(Movie->GetPlayerName()==TEXT("ElectraPlayer")&&VideoTexture->GetMediaPlayer()==Movie&&VideoTexture->GetWidth()==1920&&VideoTexture->GetHeight()==1080,TEXT("Saved media texture receives decoded frames after reload"));Shot(TEXT("menu-main.png"));At=Now;Stage=11;return true;
  }
