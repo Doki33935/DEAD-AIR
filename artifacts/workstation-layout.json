@@ -132,10 +132,12 @@
     ],
     "lamp_radio_bounds_gap_x_cm": 5.62568,
     "pencil_holder_actor_cm": [
-      480,
-      362,
-      98.224
+      530,
+      353,
+      98.226
     ],
+    "pencil_holder_tabletop_cm": 89.656,
+    "pencil_holder_radio_bounds_gap_y_cm": 6.476,
     "maps": "StationIntegrationMap and RoomIntegrationMap saved independently",
     "task_light": "Translated with lamp, existing temperature and intensity preserved"
   }

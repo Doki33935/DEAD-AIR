@@ -39,6 +39,13 @@ bool Tick(){
  }
  auto VideoTexture=LoadObject<UMediaTexture>(nullptr,TEXT("/Game/UI/Media/MT_MenuBackground.MT_MenuBackground"));
  if(Stage==1&&Now>At+3&&(VideoTexture->GetWidth()==1920||Now>At+15)){
+  Expect(!Widget(TEXT("MenuRightEdge")),TEXT("The right-side overlay does not darken the menu artwork"));
+  const auto& Frame=Widget(TEXT("MenuViewport"))->GetCachedGeometry();
+  const auto& Artwork=Widget(TEXT("MovieBackdrop"))->GetCachedGeometry();
+  const auto FrameMin=Frame.LocalToAbsolute(FVector2D::ZeroVector),FrameMax=Frame.LocalToAbsolute(Frame.GetLocalSize());
+  const auto ArtMin=Artwork.LocalToAbsolute(FVector2D::ZeroVector),ArtMax=Artwork.LocalToAbsolute(Artwork.GetLocalSize());
+  Expect(ArtMin.X<=FrameMin.X+1&&ArtMin.Y<=FrameMin.Y+1&&ArtMax.X>=FrameMax.X-1&&ArtMax.Y>=FrameMax.Y-1,TEXT("Menu video covers the entire viewport"));
+  Expect(FMath::IsNearlyEqual((ArtMax.X-ArtMin.X)/(ArtMax.Y-ArtMin.Y),16./9.,.01),TEXT("Menu video preserves source proportions"));
   auto Movie=LoadObject<UMediaPlayer>(nullptr,TEXT("/Game/UI/Media/MP_MenuBackground.MP_MenuBackground"));Expect(Movie&&Movie->IsPlaying()&&Movie->GetVideoTrackDimensions(INDEX_NONE,INDEX_NONE).X>0,TEXT("Video decodes and plays on current RHI"));
   Expect(Movie->GetPlayerName()==TEXT("ElectraPlayer")&&VideoTexture->GetMediaPlayer()==Movie&&VideoTexture->GetWidth()==1920&&VideoTexture->GetHeight()==1080,TEXT("Saved media texture receives decoded frames after reload"));Shot(TEXT("menu-main.png"));At=Now;Stage=11;return true;
  }
