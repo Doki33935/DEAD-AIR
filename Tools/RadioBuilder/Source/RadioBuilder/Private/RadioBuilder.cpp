@@ -179,6 +179,7 @@ void TextReturn(UWidgetBlueprint* B,FName Name,TFunction<UEdGraphPin*(UEdGraph*)
 #include "VisualPolish.inl"
 #include "InstrumentPresentation.inl"
 #include "DeskControlsFinish.inl"
+#include "WinterPass.inl"
 #include "TerminalVerify.inl"
 class FRadioBuilderModule : public IModuleInterface {
 public:
@@ -197,6 +198,7 @@ public:
   if(Param(TEXT("MenuViewportFinish")))Once([](){InstrumentPresentation::BuildMenuViewport();});
   if(Param(TEXT("DeskControlsFinish")))Once([](){DeskControlsFinish::Build();});
   if(Param(TEXT("PauseMenuFinish")))Once([](){DeskControlsFinish::FormatPauseMenu();});
+  if(Param(TEXT("WinterPass")))Once([](){WinterPass::Build();});
   if(Param(TEXT("TerminalUpgrade")))Once([](){TerminalPersistence::Upgrade();});
   if(Param(TEXT("TerminalAuthoring")))Once([](){TerminalIntegration::Build();});
   if(Param(TEXT("ProductionProfile")))Check([](){return ProductionReview::Profile();});

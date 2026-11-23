@@ -40,3 +40,4 @@ nto_dead_air/Content/My_content/BPS/blocknote_test_2/** filter=lfs diff=lfs merg
 Tools/StationIntegration/TerminalArt/*.png filter=lfs diff=lfs merge=lfs -text
 nto_dead_air/Content/Art/Radio/Finish/** filter=lfs diff=lfs merge=lfs -text
 Tools/StationIntegration/SourceArt/RadioFinish/** filter=lfs diff=lfs merge=lfs -text
+Tools/StationIntegration/SourceArt/ArtistFinish/*.fbx filter=lfs diff=lfs merge=lfs -text

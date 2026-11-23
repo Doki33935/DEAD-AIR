@@ -207,9 +207,10 @@ FDeckMaterials ApplyDeckMaterials(UBlueprint* Deck)
   return Material;
  };
  auto* Keys = LoadFinish(TEXT("M_DeckKeysTextured"));
+ auto* Grille = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/RoomArt/Winter/M_DeckSpeakerGrille"));
  FDeckMaterials Materials = {
   {TEXT("Base_dec"), LoadFinish(TEXT("M_DeckBodyTextured"))},
-  {TEXT("Detail_Решетка"), LoadFinish(TEXT("M_DeckGrilleTextured"))},
+  {TEXT("Detail_Решетка"), Grille ? Grille : LoadFinish(TEXT("M_DeckGrilleTextured"))},
   {TEXT("button_1"), Keys}, {TEXT("button_2"), Keys}, {TEXT("button_3"), Keys},
   {TEXT("button_4"), Keys}, {TEXT("button_5"), Keys},
  };
