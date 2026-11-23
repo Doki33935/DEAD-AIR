@@ -15,14 +15,7 @@ void Build(){
   auto C=CastChecked<UCanvasPanelSlot>(B->Slot);auto Pos=C->GetPosition();Pos.X=Reference->GetPosition().X;Pos.Y=Reference->GetPosition().Y+RowIndex++*RowStep;C->SetPosition(Pos);C->SetSize(FVector2D(Reference->GetSize().X,Reference->GetSize().Y));
  }
  Compile(Menu);Save(Menu);
- auto TerminalUI=LoadObject<UWidgetBlueprint>(nullptr,TEXT("/Game/My_content/BPS/Monitor/WBP_Screen"));check(TerminalUI);
- const TCHAR* Names[]={TEXT("Mail"),TEXT("Journal"),TEXT("Records")};const TCHAR* Captions[]={TEXT("Почта"),TEXT("Журнал"),TEXT("Записи")};double Heights[]={70.,82.,74.};
- for(int I=0;I<3;I++){
-  auto Canvas=CastChecked<UCanvasPanel>(TerminalUI->WidgetTree->FindWidget(*(FString(Names[I])+TEXT("IconCanvas"))));auto Image=CastChecked<UImage>(TerminalUI->WidgetTree->FindWidget(*(FString(Names[I])+TEXT("Image"))));auto Tex=CastChecked<UTexture2D>(Image->Brush.GetResourceObject());
-  auto Brush=Image->Brush;Brush.SetUVRegion(FBox2D(FVector2D(0,0),FVector2D(1,Heights[I]/Tex->GetSizeY())));Image->SetBrush(Brush);
-  double Scale=FMath::Min(140./Tex->GetSizeX(),98./Heights[I]);double W=Tex->GetSizeX()*Scale,H=Heights[I]*Scale;auto Slot=CastChecked<UCanvasPanelSlot>(Image->Slot);Slot->SetPosition(FVector2D((150-W)*.5,6+(98-H)*.5));Slot->SetSize(FVector2D(W,H));
-  auto T=Label(TerminalUI,Canvas,*(FString(Names[I])+TEXT("Caption")),Captions[I],23,0,111,150,34);T->SetAutoWrapText(false);T->SetJustification(ETextJustify::Center);
- }
- Compile(TerminalUI);Save(TerminalUI);UE_LOG(LogTemp,Display,TEXT("VISUAL POLISH COMPLETE unified menu font/left edge; undistorted icons and native captions"));
+ TerminalLook::Build();
+ UE_LOG(LogTemp,Display,TEXT("VISUAL POLISH COMPLETE unified menu font and terminal layout"));
 }
 }

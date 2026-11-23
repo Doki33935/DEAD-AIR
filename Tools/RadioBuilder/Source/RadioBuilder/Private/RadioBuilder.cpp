@@ -174,6 +174,7 @@ void TextReturn(UWidgetBlueprint* B,FName Name,TFunction<UEdGraphPin*(UEdGraph*)
 #include "FurnitureFit.inl"
 #include "ProductionReview.inl"
 #include "TerminalIntegration.inl"
+#include "TerminalLook.inl"
 #include "TerminalPersistence.inl"
 #include "DeskFinish.inl"
 #include "VisualPolish.inl"
@@ -183,6 +184,99 @@ void TextReturn(UWidgetBlueprint* B,FName Name,TFunction<UEdGraphPin*(UEdGraph*)
 #include "NotebookEraser.inl"
 #include "MenuCursorFinish.inl"
 #include "TerminalVerify.inl"
+namespace WinterTerminalFinish {
+void Build()
+{
+ TerminalLook::Build();
+ TerminalLook::UpdateTemplate();
+ auto* Snow = WinterPass::FallingSnow();
+ auto* Flurries = WinterPass::SnowVolume(Snow);
+ for (const auto* Path : {TEXT("/Game/StationIntegration/StationIntegrationMap"), TEXT("/Game/RoomIntegration/RoomIntegrationMap")})
+ {
+  check(FEditorFileUtils::LoadMap(FPackageName::LongPackageNameToFilename(Path, FPackageName::GetMapPackageExtension()), false, true));
+  auto* World = GEditor->GetEditorWorldContext().World();
+  auto* Monitor = InteractionAccess::Find(World, TEXT("BP_Monitor_C"));
+  check(Monitor);
+  TerminalLook::Supersample(CastChecked<UWidgetComponent>(MenuVerify::Obj(Monitor, TEXT("Actor_widget"))));
+  WinterPass::PlaceSnow(World, Flurries, Snow);
+  check(FEditorFileUtils::SaveLevel(World->PersistentLevel));
+ }
+ UE_LOG(LogTemp, Display, TEXT("WINTER TERMINAL FINISH COMPLETE"));
+}
+
+bool Preview()
+{
+ static bool Requested = false;
+ static int32 Frame = 0;
+ static double Next = 0;
+ static TWeakObjectPtr<ACameraActor> Camera;
+ const bool Station = FParse::Param(FCommandLine::Get(), TEXT("SnowStation"));
+ if (!Requested)
+ {
+  GetMutableDefault<UEditorPerformanceSettings>()->bThrottleCPUWhenNotForeground = false;
+  FRequestPlaySessionParams Params;
+  Params.GlobalMapOverride = Station ? TEXT("/Game/StationIntegration/StationIntegrationMap") : TEXT("/Game/RoomIntegration/RoomIntegrationMap");
+  GEditor->RequestPlaySession(Params);
+  Requested = true;
+  return true;
+ }
+ UWorld* World = GEditor->PlayWorld;
+ const double Now = FPlatformTime::Seconds();
+ if (Frame == 6)
+ {
+  if (!World && Now >= Next) { FPlatformMisc::RequestExit(false); return false; }
+  return true;
+ }
+ if (!World || World->GetTimeSeconds() < 3.f || Now < Next || GShaderCompilingManager->IsCompiling()) return true;
+ if (!Camera.IsValid())
+ {
+  int32 Volumes = 0;
+  for (TActorIterator<AStaticMeshActor> It(World); It; ++It)
+  {
+   const auto Label = It->GetActorLabel();
+   if (Label.StartsWith(TEXT("WINTER — snow layer "))) checkNoEntry();
+   if (Label == TEXT("WINTER — flurries outside both windows"))
+   {
+    const auto* Part = It->GetStaticMeshComponent();
+    check(Part->GetStaticMesh() && Part->GetStaticMesh()->GetFName() == TEXT("SM_WinterFlurries"));
+    check(!Part->CastShadow && Part->GetCollisionEnabled() == ECollisionEnabled::NoCollision);
+    ++Volumes;
+   }
+  }
+  check(Volumes == 1);
+  Camera = World->SpawnActor<ACameraActor>(FVector(429.95, 324.97, 137.31), FRotator(4, 0, 0));
+  Camera->GetCameraComponent()->SetFieldOfView(85);
+  Camera->GetCameraComponent()->bConstrainAspectRatio = false;
+  auto* Player = UGameplayStatics::GetPlayerController(World, 0);
+  Player->bEnableClickEvents = false;
+  Player->SetViewTargetWithBlend(Camera.Get(), 0);
+  Next = Now + .5;
+  return true;
+ }
+ if (Frame == 5)
+ {
+  UE_LOG(LogTemp, Display, TEXT("SNOW PREVIEW COMPLETE: both windows on %s"), Station ? TEXT("StationIntegrationMap") : TEXT("RoomIntegrationMap"));
+  GEditor->RequestEndPlayMap();
+  Next = Now + 1.;
+  ++Frame;
+  return true;
+ }
+ if (Frame == 2)
+ {
+  Camera->SetActorRotation(FRotator(4, 91, 0));
+  ++Frame;
+  Next = Now + .55;
+  return true;
+ }
+ const auto Dir = FPaths::ProjectSavedDir() / TEXT("SnowChecks") / (Station ? TEXT("Station") : TEXT("Room"));
+ IFileManager::Get().MakeDirectory(*Dir, true);
+ const TCHAR* Photos[] = {TEXT("left.png"), TEXT("left-later.png"), TEXT("right.png"), TEXT("right-later.png")};
+ FScreenshotRequest::RequestScreenshot(Dir / Photos[Frame < 2 ? Frame : Frame - 1], false, false);
+ ++Frame;
+ Next = Now + .65;
+ return true;
+}
+}
 class FRadioBuilderModule : public IModuleInterface {
 public:
  void StartupModule() override {
@@ -203,6 +297,8 @@ public:
   if(Param(TEXT("DeskControlsFinish")))Once([](){DeskControlsFinish::Build();});
   if(Param(TEXT("PauseMenuFinish")))Once([](){DeskControlsFinish::FormatPauseMenu();});
   if(Param(TEXT("WinterPass")))Once([](){WinterPass::Build();});
+  if(Param(TEXT("WinterTerminalFinish")))Once([](){WinterTerminalFinish::Build();});
+  if(Param(TEXT("SnowPreview")))Check([](){return WinterTerminalFinish::Preview();});
   if(Param(TEXT("TerminalUpgrade")))Once([](){TerminalPersistence::Upgrade();});
   if(Param(TEXT("TerminalAuthoring")))Once([](){TerminalIntegration::Build();});
   if(Param(TEXT("ProductionProfile")))Check([](){return ProductionReview::Profile();});

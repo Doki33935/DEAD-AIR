@@ -1,5 +1,8 @@
+#include "Engine/CollisionProfile.h"
 #include "Materials/MaterialExpressionPixelNormalWS.h"
 #include "Materials/MaterialExpressionWorldPosition.h"
+#include "Materials/MaterialExpressionCameraPositionWS.h"
+#include "Materials/MaterialExpressionTextureCoordinate.h"
 #include "Sound/SoundAttenuation.h"
 #include "ArtistFinish.inl"
 
@@ -146,32 +149,129 @@ return lerp(vista * 0.34, float3(0.016, 0.070, 0.086), Amount * drift * mist);
  return M;
 }
 
+constexpr float SnowFloor = -490.f;
+constexpr float SnowHeight = 1480.f;
+
 UMaterial* FallingSnow()
 {
  auto* M = Material(TEXT("M_FallingSnow"), true, true);
+ auto* Corners = Expression<UMaterialExpressionTextureCoordinate>(M);
+ auto* Seed = Expression<UMaterialExpressionTextureCoordinate>(M);
+ Seed->CoordinateIndex = 1;
+ auto* Flake = Expression<UMaterialExpressionTextureCoordinate>(M);
+ Flake->CoordinateIndex = 2;
+ auto* Travel = Expression<UMaterialExpressionCustom>(M);
+ Travel->Description = TEXT("Falling flakes with diagonal wind and real depth");
+ Travel->OutputType = CMOT_Float3;
+ Travel->Code = TEXT(R"shader(
+float2 corner = Corners * 2.0 - 1.0;
+float3 flatQuad = float3(0.0, corner.x, corner.y);
+float3 center = Position - flatQuad;
+float phase = Seed.x * 6.283185;
+float gust = sin(Clock * 0.59 + Seed.y * 2.1);
+float drift = 43.0 * sin(Clock * 0.40 + phase) + 11.0 * gust;
+float eddy = 20.0 * sin(Clock * 0.95 + phase);
+float speed = lerp(48.0, 112.0, Seed.y);
+float z = FloorZ + frac((center.z - FloorZ - Clock * speed) / FallSpan) * FallSpan;
+float3 velocityOffset = float3(drift, -drift * 0.62 + eddy, z - center.z);
+float3 view = normalize(Camera - (center + velocityOffset));
+float3 right = normalize(cross(float3(0.001, 0, 1), view));
+float3 up = cross(view, right);
+float angle = sin(Clock * 0.8 + phase) * 0.30 + 0.25;
+float2 shape = float2(corner.x * cos(angle) - corner.y * sin(angle),
+                      corner.x * sin(angle) + corner.y * cos(angle));
+float size = lerp(0.48, 1.65, Seed.x * Seed.x) * Flake.x;
+float stretch = lerp(1.0, 1.85, Seed.y);
+return velocityOffset + (right * shape.x + up * shape.y * stretch) * size - flatQuad;
+)shader");
+ Input(Travel, TEXT("Corners"), Corners);
+ Input(Travel, TEXT("Seed"), Seed);
+ Input(Travel, TEXT("Flake"), Flake);
+ Input(Travel, TEXT("Clock"), Expression<UMaterialExpressionTime>(M));
+ Input(Travel, TEXT("Position"), Expression<UMaterialExpressionWorldPosition>(M));
+ Input(Travel, TEXT("Camera"), Expression<UMaterialExpressionCameraPositionWS>(M));
+ Input(Travel, TEXT("FloorZ"), Number(M, SnowFloor));
+ Input(Travel, TEXT("FallSpan"), Number(M, SnowHeight));
+ M->WorldPositionOffset.Connect(0, Travel);
+
  auto* Alpha = Expression<UMaterialExpressionCustom>(M);
  Alpha->OutputType = CMOT_Float1;
  Alpha->Code = TEXT(R"shader(
-float crosswind = (Position.y - Position.x) * 0.7071;
-float depth = (Position.x + Position.y) * 0.7071;
-float2 cells = float2(crosswind, -Position.z) / 21.0;
-cells -= Clock * float2(1.0, 3.4);
-cells += float2(depth * 0.014, depth * 0.02);
-float2 cell = floor(cells);
-float3 h = frac(sin(float3(dot(cell, float2(127.1, 311.7)), dot(cell, float2(269.5, 183.3)),
-                          dot(cell, float2(419.2, 371.9)))) * 43758.5453);
-float2 q = frac(cells) - (0.22 + 0.56 * h.xy);
-float d = length(q * float2(1.0, 0.89));
-float r = lerp(0.028, 0.064, h.z);
-float edge = 1.0 - smoothstep(r * 0.32, r, d);
-return edge * (0.28 + h.z * 0.38) * step(0.48, h.x);
+float2 p = Corners * 2.0 - 1.0;
+float d = length(p);
+float body = 1.0 - smoothstep(0.12, 0.96, d);
+float core = 1.0 - smoothstep(0.0, 0.47, d);
+return (0.72 * body + 0.28 * core) * lerp(0.34, 0.83, Seed.x) * Flake.y;
 )shader");
- Input(Alpha, TEXT("Clock"), Expression<UMaterialExpressionTime>(M));
- Input(Alpha, TEXT("Position"), Expression<UMaterialExpressionWorldPosition>(M));
+ Input(Alpha, TEXT("Corners"), Corners);
+ Input(Alpha, TEXT("Seed"), Seed);
+ Input(Alpha, TEXT("Flake"), Flake);
  M->Opacity.Connect(0, Alpha);
- M->EmissiveColor.Connect(0, Color(M, FLinearColor(.24, .37, .47)));
+ M->EmissiveColor.Connect(0, Color(M, FLinearColor(.42, .57, .68)));
  Finish(M);
  return M;
+}
+
+UStaticMesh* SnowVolume(UMaterial* Snow)
+{
+ constexpr auto Name = TEXT("SM_WinterFlurries");
+ const FString Path = FString(FinishFolder) + Name;
+ if (auto* Existing = LoadObject<UStaticMesh>(nullptr, *Path)) return Existing;
+ FMeshDescription Description;
+ FStaticMeshAttributes Attributes(Description);
+ Attributes.Register();
+ auto Positions = Attributes.GetVertexPositions();
+ auto Normals = Attributes.GetVertexInstanceNormals();
+ auto UV = Attributes.GetVertexInstanceUVs();
+ UV.SetNumChannels(3);
+ const auto Group = Description.CreatePolygonGroup();
+ Attributes.GetPolygonGroupMaterialSlotNames()[Group] = TEXT("Snow");
+ const FVector2f Corners[] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
+ FRandomStream Random(126485);
+ auto AddRegion = [&](FVector2f Min, FVector2f Max, int32 Count, float Size, float Opacity)
+ {
+  for (int32 Index = 0; Index < Count; ++Index)
+  {
+   const FVector3f Center(Random.FRandRange(Min.X, Max.X), Random.FRandRange(Min.Y, Max.Y),
+                          Random.FRandRange(SnowFloor, SnowFloor + SnowHeight));
+   const FVector2f Variation(Random.FRand(), Random.FRand());
+   FVertexInstanceID Vertices[4];
+   for (int32 Corner = 0; Corner < UE_ARRAY_COUNT(Corners); ++Corner)
+   {
+    const auto Vertex = Description.CreateVertex();
+    const auto UVPoint = Corners[Corner];
+    Positions[Vertex] = Center + FVector3f(0, UVPoint.X * 2.f - 1.f, UVPoint.Y * 2.f - 1.f);
+    Vertices[Corner] = Description.CreateVertexInstance(Vertex);
+    Normals[Vertices[Corner]] = FVector3f(-1, 0, 0);
+    UV.Set(Vertices[Corner], 0, UVPoint);
+    UV.Set(Vertices[Corner], 1, Variation);
+    UV.Set(Vertices[Corner], 2, FVector2f(Size, Opacity));
+   }
+   const FVertexInstanceID First[] = {Vertices[0], Vertices[1], Vertices[2]};
+   const FVertexInstanceID Second[] = {Vertices[0], Vertices[2], Vertices[3]};
+   Description.CreateTriangle(Group, First);
+   Description.CreateTriangle(Group, Second);
+  }
+ };
+ // The window faces lie at X=561 and Y=462. Even at the maximum wind
+ // displacement the particles stay outside at both sides of the room.
+ AddRegion({635, -520}, {1130, 1640}, 3200, 1.12f, .82f);
+ AddRegion({-560, 555}, {635, 1130}, 2700, 1.12f, .82f);
+ AddRegion({1130, -1050}, {2390, 2390}, 5700, 1.75f, .63f);
+ AddRegion({-1050, 1130}, {1130, 2390}, 4500, 1.75f, .63f);
+ auto* Mesh = NewObject<UStaticMesh>(CreatePackage(*Path), Name, RF_Public | RF_Standalone);
+ Mesh->AddSourceModel();
+ Mesh->GetStaticMaterials().Add(FStaticMaterial(Snow, TEXT("Snow")));
+ Mesh->CreateMeshDescription(0, MoveTemp(Description));
+ Mesh->CommitMeshDescription(0);
+ auto& Build = Mesh->GetSourceModel(0).BuildSettings;
+ Build.bRecomputeNormals = false;
+ Build.bGenerateLightmapUVs = false;
+ Mesh->Build(false);
+ Mesh->PostEditChange();
+ FAssetRegistryModule::AssetCreated(Mesh);
+ SaveAsset(Mesh);
+ return Mesh;
 }
 
 UMaterial* ExteriorGround()
@@ -352,6 +452,22 @@ AStaticMeshActor* ExteriorMesh(UWorld* World, const TCHAR* Label, UStaticMesh* M
  return Actor;
 }
 
+void PlaceSnow(UWorld* World, UStaticMesh* Mesh, UMaterial* Snow)
+{
+ TArray<AStaticMeshActor*> Curtains;
+ for (TActorIterator<AStaticMeshActor> It(World); It; ++It)
+  if (It->GetActorLabel().StartsWith(TEXT("WINTER — snow layer "))) Curtains.Add(*It);
+ for (auto* Curtain : Curtains) World->EditorDestroyActor(Curtain, true);
+ auto* Flurries = ExteriorMesh(World, TEXT("WINTER — flurries outside both windows"), Mesh, Snow,
+                               FVector::ZeroVector, FRotator::ZeroRotator, FVector::OneVector);
+ auto* Part = Flurries->GetStaticMeshComponent();
+ Flurries->SetActorEnableCollision(false);
+ Part->SetCollisionProfileName(UCollisionProfile::NoCollision_ProfileName);
+ Part->SetCastShadow(false);
+ Part->SetBoundsScale(1.15f);
+ Part->SetTranslucentSortPriority(1);
+}
+
 void Room(const TCHAR* Path, UMaterial* Wood, UMaterial* Computer, UMaterial* Knobs,
           UMaterial* Grille, UMaterial* Sky, UMaterial* Snow, UMaterial* Ground,
           UStaticMesh* Ridge, UStaticMesh* Dish, bool AuthorUV)
@@ -430,9 +546,8 @@ void Room(const TCHAR* Path, UMaterial* Wood, UMaterial* Computer, UMaterial* Kn
  Panel->SetMaterial(0, Grille);
  MoveGrille(Part(Deck, TEXT("Base_dec")), Panel, Part(Deck, TEXT("Detail_Тень")), false);
 
- auto* Plane = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Plane"));
  auto* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube"));
- check(Plane && Cube);
+ check(Cube);
  if (!HasTerrainAsset)
  {
   ExteriorMesh(World, TEXT("WINTER — lower snowfield"), Cube, Ground,
@@ -440,13 +555,7 @@ void Room(const TCHAR* Path, UMaterial* Wood, UMaterial* Computer, UMaterial* Kn
   ExteriorMesh(World, TEXT("WINTER — near snowy ridge"), Ridge, CastChecked<UMaterial>(Ridge->GetMaterial(0)),
                FVector(1040, 2250, -355), FRotator(0, 147, 0), FVector(1, 1, 1));
  }
- for (int32 Layer = 0; Layer < 3; ++Layer)
- {
-  const double Distance = 115.0 + Layer * 255.0;
-  ExteriorMesh(World, *FString::Printf(TEXT("WINTER — snow layer %d"), Layer + 1), Plane, Snow,
-               FVector(560 + Distance, 460 + Distance, 175), FRotator(90, 45, 0),
-               FVector(6.4 + Layer * 1.8, 8.5 + Layer * 4.0, 1));
- }
+ PlaceSnow(World, SnowVolume(Snow), Snow);
  check(FEditorFileUtils::SaveLevel(World->PersistentLevel));
  UE_LOG(LogTemp, Display, TEXT("WINTER ROOM SAVED %s"), Path);
 }
