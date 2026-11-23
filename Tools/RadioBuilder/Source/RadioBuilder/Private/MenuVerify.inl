@@ -15,7 +15,7 @@ bool Tick(){
  auto Finish=[&](){UE_LOG(LogTemp,Display,TEXT("MENU VERIFY COMPLETE: %d checks, %d failures, namespace=%s"),Checks,Failed,*Prefix);Stage=99;At=FPlatformTime::Seconds();GEditor->RequestEndPlayMap();};
  if(Stage==99){if(!GEditor->PlayWorld&&FPlatformTime::Seconds()>At+2){FPlatformMisc::RequestExit(false);return false;}return true;}
  if(FPlatformTime::Seconds()-Started>100){Expect(false,TEXT("Integration timeout"));Finish();return true;}
- if(!Requested){GetMutableDefault<UEditorPerformanceSettings>()->bThrottleCPUWhenNotForeground=false;FRequestPlaySessionParams Params;Params.GlobalMapOverride=TEXT("/Game/UI/MainMenuMap");if(FParse::Param(FCommandLine::Get(),TEXT("WideMenuCheck"))){auto Settings=DuplicateObject<ULevelEditorPlaySettings>(GetDefault<ULevelEditorPlaySettings>(),GetTransientPackage());Settings->AddToRoot();Settings->NewWindowWidth=1440;Settings->NewWindowHeight=608;Params.EditorPlaySettings=Settings;}GEditor->RequestPlaySession(Params);Requested=true;return true;}
+ if(!Requested){GetMutableDefault<UEditorPerformanceSettings>()->bThrottleCPUWhenNotForeground=false;FRequestPlaySessionParams Params;Params.GlobalMapOverride=TEXT("/Game/UI/MainMenuMap");const bool Tall=FParse::Param(FCommandLine::Get(),TEXT("TallMenuCheck"));if(Tall||FParse::Param(FCommandLine::Get(),TEXT("WideMenuCheck"))){auto Settings=DuplicateObject<ULevelEditorPlaySettings>(GetDefault<ULevelEditorPlaySettings>(),GetTransientPackage());Settings->AddToRoot();Settings->NewWindowWidth=Tall?1100:1440;Settings->NewWindowHeight=Tall?780:608;Params.EditorPlaySettings=Settings;}GEditor->RequestPlaySession(Params);Requested=true;return true;}
  auto W=GEditor->PlayWorld;if(!W)return true;
  if(!PrefixSet&&W->GetGameInstance()){String(W->GetGameInstance(),TEXT("StoragePrefix"),Prefix);PrefixSet=true;}
  AActor* M=nullptr;for(TActorIterator<AActor> It(W);It;++It)if(It->GetClass()->GetName()==TEXT("BP_MenuManager_C"))M=*It;
@@ -25,6 +25,7 @@ bool Tick(){
  auto Shot=[&](const TCHAR* N){IFileManager::Get().MakeDirectory(*(FPaths::ProjectSavedDir()/TEXT("MenuChecks")),true);FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("MenuChecks")/N,true,false);};
  auto Page=[&](){return CastChecked<UWidgetSwitcher>(Widget(TEXT("Pages")))->GetActiveWidgetIndex();};
  auto Modal=[&](){return Widget(TEXT("Modal"))->GetVisibility()==ESlateVisibility::Visible;};
+ if(Stage==0){Expect(Widget(TEXT("Modal"))->GetParent()==View->WidgetTree->RootWidget,TEXT("Dialog layer covers the viewport independently of the HUD frame"));}
  auto Select=[&](const TCHAR* Suffix){String(M,TEXT("SelectedKey"),Prefix+Suffix);};
  auto Save=[&](const TCHAR* Suffix){Select(Suffix);Run(M,TEXT("CaptureAndSave"));};
  double Now=FPlatformTime::Seconds();
@@ -51,7 +52,10 @@ bool Tick(){
   Expect(Movie->GetPlayerName()==TEXT("ElectraPlayer")&&VideoTexture->GetMediaPlayer()==Movie&&VideoTexture->GetWidth()==1920&&VideoTexture->GetHeight()==1080,TEXT("Saved media texture receives decoded frames after reload"));Shot(TEXT("menu-main.png"));At=Now;Stage=11;return true;
  }
  if(Stage==11&&Now>At+1){Click(TEXT("MainSettings"));Shot(TEXT("menu-settings.png"));At=Now;Stage=12;return true;}
- if(Stage==12&&Now>At+1){Click(TEXT("SettingsBack"));Previous=M;Click(TEXT("MainNew"));Stage=2;return true;}
+ if(Stage==12&&Now>At+1){
+  auto CenterY=[&](const TCHAR* Name){const auto& Geo=Widget(Name)->GetCachedGeometry();return Geo.LocalToAbsolute(Geo.GetLocalSize()*.5).Y;};
+  Expect(FMath::IsNearlyEqual(CenterY(TEXT("SubtitlesCheck")),CenterY(TEXT("SubtitleOption")),1.),TEXT("The subtitle checkbox and label share the same vertical center"));
+  Click(TEXT("SettingsBack"));Previous=M;Click(TEXT("MainNew"));Stage=2;return true;}
  if(Stage==2&&Previous.Get()!=M&&Flag(M,TEXT("InGame"))){
   AActor* DeckActor=nullptr;for(TActorIterator<AActor> It(W);It;++It)if(It->GetClass()->GetName()==TEXT("BP_TapeDeckIntegrated_C"))DeckActor=*It;Expect(W->GetMapName().Contains(TEXT("StationIntegrationMap"))&&DeckActor,TEXT("New game opens shared workstation with deck"));if(DeckActor){Run(DeckActor,TEXT("InsertTape"));Number(DeckActor,TEXT("PositionSeconds"),5.2);Run(DeckActor,TEXT("DeckFastForward"));}
   auto R=Obj(M,TEXT("Radio"));Expect(R&&!UGameplayStatics::IsGamePaused(W),TEXT("New game reaches playable radio"));Expect(Flag(M,TEXT("AutoAvailable")),TEXT("New game creates valid autosave"));Expect(FMath::IsNearlyEqual(Num(Obj(M,TEXT("Prefs")),TEXT("MasterVolume")),.37,.001),TEXT("Preferences survive level transition"));
@@ -68,7 +72,23 @@ bool Tick(){
   Click(TEXT("SlotsBack"));Click(TEXT("PauseMain"));Expect(Modal(),TEXT("Return to main requires confirmation"));Click(TEXT("Cancel"));Expect(Page()==1&&!Modal(),TEXT("Cancel return keeps paused session"));Save(TEXT("_Manual_3"));Run(M,TEXT("OpenSave"));Shot(TEXT("menu-save.png"));At=Now;Stage=21;return true;
  }
  if(Stage==21&&Now>At+1){Click(TEXT("SlotsBack"));Click(TEXT("PauseMain"));Shot(TEXT("menu-confirm.png"));At=Now;Stage=22;return true;}
- if(Stage==22&&Now>At+1){Previous=M;Click(TEXT("Confirm"));Stage=3;return true;}
+ if(Stage==22&&Now>At+1){
+  const auto& Screen=Widget(TEXT("MenuViewport"))->GetCachedGeometry();
+  const auto& Strip=Widget(TEXT("ModalStrip"))->GetCachedGeometry();
+  const auto& Dialog=Widget(TEXT("DialogContent"))->GetCachedGeometry();
+  const auto ScreenSize=Screen.GetLocalSize();
+  const auto StripStart=Screen.AbsoluteToLocal(Strip.LocalToAbsolute(FVector2D::ZeroVector));
+  const auto StripEnd=Screen.AbsoluteToLocal(Strip.LocalToAbsolute(Strip.GetLocalSize()));
+  const auto DialogCenter=Screen.AbsoluteToLocal(Dialog.LocalToAbsolute(Dialog.GetLocalSize()*.5));
+  Expect(FMath::Abs(StripStart.X)<1&&FMath::Abs(StripEnd.X-ScreenSize.X)<1,TEXT("Dialog strip reaches both actual viewport edges"));
+  Expect(DialogCenter.Equals(ScreenSize*.5,1.),TEXT("Dialog title and action frame is centered at this aspect ratio"));
+  const auto* Title=Widget(TEXT("DialogTitleText"));
+  const auto& TitleGeo=Title->GetCachedGeometry();
+  const auto& ConfirmGeo=Widget(TEXT("Confirm"))->GetCachedGeometry();
+  const auto Bottom=TitleGeo.LocalToAbsolute(Title->GetDesiredSize()).Y;
+  UE_LOG(LogTemp,Display,TEXT("DIALOG TITLE desired %s allotted %s"),*Title->GetDesiredSize().ToString(),*TitleGeo.GetLocalSize().ToString());
+  Expect(Title->GetDesiredSize().Y<=TitleGeo.GetLocalSize().Y+1&&Bottom<ConfirmGeo.GetAbsolutePosition().Y,TEXT("Long confirmation text fits above the buttons"));
+  Previous=M;Click(TEXT("Confirm"));Stage=3;return true;}
  if(Stage==3&&Previous.Get()!=M&&!Flag(M,TEXT("InGame"))){
   Expect(Page()==0&&Widget(TEXT("MainContinue"))->GetIsEnabled(),TEXT("Return saves and enables Continue"));Run(M,TEXT("RequestNewGame"));Expect(Modal(),TEXT("New game warns about replacing autosave"));Run(M,TEXT("CancelAction"));Expect(!Modal()&&Widget(TEXT("MainContinue"))->GetIsEnabled(),TEXT("Cancel new game preserves Continue"));Previous=M;Click(TEXT("MainContinue"));Stage=4;return true;
  }

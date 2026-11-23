@@ -1,7 +1,7 @@
 // Current room regression checks; obsolete room/camera migrations removed.
 namespace RoomPolish {
 bool Verify() {
- static bool Requested=false,PrefixSet=false;static int Stage=0,Checks=0,Failed=0,MouseX=0,MouseY=0;static double At=0,Started=FPlatformTime::Seconds();static float StoppedPhase=0;
+ static bool Requested=false,PrefixSet=false;static int Stage=0,Checks=0,Failed=0;static double At=0,Started=FPlatformTime::Seconds(), BedPitch=0, StartPitch=0;static float StoppedPhase=0;
  auto Now=FPlatformTime::Seconds();
  auto Expect=[&](bool Good,const TCHAR* Message){Checks++;if(!Good)Failed++;UE_LOG(LogTemp,Display,TEXT("ROOM POLISH VERIFY %s: %s"),Good?TEXT("PASS"):TEXT("FAIL"),Message);};
  if(Stage==99){if(!GEditor->PlayWorld&&Now>At+2){FPlatformMisc::RequestExit(false);return false;}return true;}
@@ -30,12 +30,31 @@ bool Verify() {
   Expect(Bulb&&FVector::DotProduct(Bulb->GetActorLocation()-Camera->GetActorLocation(),Camera->GetActorForwardVector())<0,TEXT("The room bulb is behind the seated character"));
   auto Target=Bed->GetComponentsBoundingBox().GetCenter();auto Desired=(Target-Camera->GetActorLocation()).Rotation();Desired.Yaw-=Rig->GetActorRotation().Yaw;
   // Bed pose retains its own -10.5 degree pitch; desk pitch is now independent.
-  double NX=.99,NY=(Desired.Pitch-(-10.5))/-14.;Expect(FMath::Abs(NY)<.9,TEXT("The bed is reachable by the deliberate edge turn without a wide direct look sector"));
-  int SX=0,SY=0;PC->GetViewportSize(SX,SY);MouseX=FMath::RoundToInt((NX+1)*SX*.5);MouseY=FMath::RoundToInt((NY+1)*SY*.5);UWidgetBlueprintLibrary::SetFocusToGameViewport();PC->SetMouseLocation(MouseX,MouseY);At=Now;Stage=1;return true;
+  const double NY=(Desired.Pitch-(-10.5))/-14.;
+  BedPitch=(NY+1)*.5;Expect(FMath::Abs(NY)<.9,TEXT("The bed is reachable by the deliberate edge turn without a wide direct look sector"));
+  auto* Game=W->GetGameViewport();
+  const auto Capture=Game->GetMouseCaptureMode();
+  Expect(Capture==EMouseCaptureMode::CapturePermanently||Capture==EMouseCaptureMode::CapturePermanently_IncludingInitialMouseDown,TEXT("Overview uses permanent game mouse capture"));
+  StartPitch=Camera->GetActorRotation().Pitch;
+  PC->SetMouseLocation(5,1);
+  Game->InputAxis(Game->Viewport,0,EKeys::MouseY,175,.016f,1);
+  At=Now;Stage=10;return true;
  }
- if(Stage==1&&Now<=At+2.8){PC->SetMouseLocation(MouseX,MouseY);MenuVerify::Run(Rig,TEXT("UpdateDeskLook"));return true;}
- if(Stage==1&&Now>At+2.8){int SX=0,SY=0;PC->GetViewportSize(SX,SY);MouseX=SX/2;PC->SetMouseLocation(MouseX,MouseY);At=Now;Stage=11;return true;}
- if(Stage==11&&Now<=At+1.0){PC->SetMouseLocation(MouseX,MouseY);MenuVerify::Run(Rig,TEXT("UpdateDeskLook"));return true;}
+ if(Stage==10&&Now>At+.45){
+  Expect(Camera->GetActorRotation().Pitch>StartPitch+3,TEXT("Relative movement looks up even at the top of the OS cursor range"));
+  StartPitch=Camera->GetActorRotation().Pitch;
+  auto* Game=W->GetGameViewport();
+  int SX=0,SY=0;PC->GetViewportSize(SX,SY);PC->SetMouseLocation(5,SY-2);
+  Game->InputAxis(Game->Viewport,0,EKeys::MouseY,-300,.016f,1);
+  At=Now;Stage=12;return true;
+ }
+ if(Stage==12&&Now>At+.45){
+  Expect(Camera->GetActorRotation().Pitch<StartPitch-6,TEXT("Relative movement looks down even at the bottom of the OS cursor range"));
+  MenuVerify::Number(Rig,TEXT("LookFractionX"),.995);
+  MenuVerify::Number(Rig,TEXT("LookFractionY"),BedPitch);
+  At=Now;Stage=1;return true;
+ }
+ if(Stage==1&&Now>At+2.8){MenuVerify::Number(Rig,TEXT("LookFractionX"),.5);At=Now;Stage=11;return true;}
  if(Stage==11&&Now>At+1.0){
   Expect(MenuVerify::Num(Rig,TEXT("RoomTurn"))>.85&&MenuVerify::Num(Rig,TEXT("RoomLookWidth"))<22,TEXT("Edge hold selects a stable bed sector with limited local look"));
   FVector2D Screen;int SX=0,SY=0;PC->GetViewportSize(SX,SY);bool Projected=PC->ProjectWorldLocationToScreen(Bed->GetComponentsBoundingBox().GetCenter(),Screen);

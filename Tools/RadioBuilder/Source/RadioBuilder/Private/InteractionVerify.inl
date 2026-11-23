@@ -4,6 +4,7 @@
 #include "Framework/Commands/InputBindingManager.h"
 #include "Framework/Commands/UICommandInfo.h"
 #include "SceneView.h"
+#include "Widgets/SViewport.h"
 
 namespace InteractionVerify {
 using namespace MenuVerify;
@@ -26,9 +27,9 @@ void PressEscape(UWorld* World){
 bool PauseRowsFit(UUserWidget* Menu){
  auto* Panel=Menu->GetWidgetFromName(TEXT("Panel_1"));
  const auto& PanelGeometry=Panel->GetPaintSpaceGeometry();
+ const double PanelCenter=PanelGeometry.LocalToAbsolute(PanelGeometry.GetLocalSize()*.5).X;
  const double PanelRight=PanelGeometry.LocalToAbsolute(PanelGeometry.GetLocalSize()).X;
  double PreviousBottom=0;
- double FirstLeft=0;
  for(const TCHAR* Name:{TEXT("PauseResume"),TEXT("PauseSave"),TEXT("PauseLoad"),TEXT("PauseSettings"),TEXT("PauseMain"),TEXT("PauseExit")}){
   auto* Button=CastChecked<UButton>(Menu->GetWidgetFromName(Name));
   auto* Label=CastChecked<UTextBlock>(Button->GetContent());
@@ -37,9 +38,8 @@ bool PauseRowsFit(UUserWidget* Menu){
   const auto End=LabelGeometry.LocalToAbsolute(Label->GetDesiredSize());
   const auto& RowGeometry=Button->GetPaintSpaceGeometry();
   const auto RowEnd=RowGeometry.LocalToAbsolute(RowGeometry.GetLocalSize());
-  if(!PreviousBottom)FirstLeft=Position.X;
   if(Label->GetAutoWrapText()||Label->GetWrapTextAt()>0||End.X<=Position.X||End.X>FMath::Min(PanelRight,RowEnd.X)+2||
-     Position.Y<PreviousBottom-2||!FMath::IsNearlyEqual(Position.X,FirstLeft,2.0)){
+     Position.Y<PreviousBottom-2||!FMath::IsNearlyEqual((Position.X+End.X)*.5,PanelCenter,3.0)){
    UE_LOG(LogTemp,Display,TEXT("PAUSE ROW %s: label %s to %s, row end %s, panel right %.1f, previous bottom %.1f"),
           Name,*Position.ToString(),*End.ToString(),*RowEnd.ToString(),PanelRight,PreviousBottom);
    return false;
@@ -50,6 +50,7 @@ bool PauseRowsFit(UUserWidget* Menu){
 }
 bool Tick(){
  static int Stage=0,Checks=0,Failed=0;static bool Requested=false,Prefixed=false;static double At=0,Started=FPlatformTime::Seconds();static FString Prefix=FString::Printf(TEXT("DA_INTERACT_QA_%lld"),FDateTime::Now().GetTicks());
+ static FVector2D PauseCursor, CursorTarget;
  auto Now=FPlatformTime::Seconds();auto Expect=[&](bool Good,const TCHAR* Label){Checks++;if(!Good)Failed++;UE_LOG(LogTemp,Display,TEXT("INTERACTION VERIFY %s: %s"),Good?TEXT("PASS"):TEXT("FAIL"),Label);};auto Finish=[&](){UE_LOG(LogTemp,Display,TEXT("INTERACTION VERIFY COMPLETE: %d checks, %d failures"),Checks,Failed);Stage=99;At=Now;GEditor->RequestEndPlayMap();};
  if(Stage==99){if(!GEditor->PlayWorld&&Now>At+2){FPlatformMisc::RequestExit(false);return false;}return true;}if(Now-Started>100){Expect(false,TEXT("Runtime timeout"));Finish();return true;}
  if(!Requested){GetMutableDefault<UEditorPerformanceSettings>()->bThrottleCPUWhenNotForeground=false;FRequestPlaySessionParams P;P.GlobalMapOverride=TEXT("/Game/UI/MainMenuMap");auto Settings=DuplicateObject<ULevelEditorPlaySettings>(GetDefault<ULevelEditorPlaySettings>(),GetTransientPackage());Settings->AddToRoot();const bool Wide=FParse::Param(FCommandLine::Get(),TEXT("WideMenuCheck"));Settings->NewWindowWidth=Wide?1440:1280;Settings->NewWindowHeight=Wide?608:720;P.EditorPlaySettings=Settings;GEditor->RequestPlaySession(P);Requested=true;return true;}
@@ -87,7 +88,18 @@ bool Tick(){
   Expect(Grille->GetStaticMesh()&&Grille->GetStaticMesh()->GetFName()==TEXT("SM_DeckSpeakerGrillePlate")&&!Grille->CastShadow,TEXT("Speaker uses the continuous antialiased grille surface"));
   Expect(ShadowTop+.09<BodyTop&&BodyTop+.09<GrilleBottom,TEXT("Deck grille, shell and dark backing have separate depth ranges"));
   PresentationPhoto(TEXT("deck-close-up.png"));At=Now;Stage=51;return true;}
- if(Stage==51&&Now>At+.3){Expect(CastChecked<UPrimitiveComponent>(Obj(RadioActor,TEXT("Click_Power")))->GetCollisionEnabled()==ECollisionEnabled::NoCollision,TEXT("Radio buttons are disabled while the deck is focused"));PressEscape(W);At=Now;Stage=52;return true;}
+ if(Stage==51&&Now>At+.3){
+  Expect(CastChecked<UPrimitiveComponent>(Obj(RadioActor,TEXT("Click_Power")))->GetCollisionEnabled()==ECollisionEnabled::NoCollision,TEXT("Radio buttons are disabled while the deck is focused"));
+  auto& Slate=FSlateApplication::Get();
+  const auto& Viewport=W->GetGameViewport()->GetGameViewportWidget()->GetCachedGeometry();
+  const auto Origin=Viewport.LocalToAbsolute(FVector2D::ZeroVector), End=Viewport.LocalToAbsolute(Viewport.GetLocalSize());
+  const auto Desktop=Slate.GetWorkArea(FSlateRect(Origin.X,Origin.Y,End.X,End.Y));
+  const auto Left=FMath::Max(double(Desktop.Left),Origin.X), Right=FMath::Min(double(Desktop.Right),End.X);
+  const auto Top=FMath::Max(double(Desktop.Top),Origin.Y), Bottom=FMath::Min(double(Desktop.Bottom),End.Y);
+  CursorTarget=FVector2D(FMath::Lerp(Left,Right,.24),FMath::Lerp(Top,Bottom,.33));
+  Slate.SetCursorPos(CursorTarget);
+  At=Now;Stage=511;return true;}
+ if(Stage==511&&Now>At+.15){PauseCursor=FSlateApplication::Get().GetCursorPos();PressEscape(W);At=Now;Stage=52;return true;}
  if(Stage==52&&Now>At+.25){
   auto* Menu=CastChecked<UUserWidget>(Obj(Manager,TEXT("View")));
   auto* Pages=CastChecked<UWidgetSwitcher>(Menu->GetWidgetFromName(TEXT("Pages")));
@@ -95,11 +107,15 @@ bool Tick(){
   Expect(!Flag(DeckActor,TEXT("ControlsEnabled"))&&!InteractionAccess::FocusActor(PC,RadioActor),TEXT("Menu pause disables transport and prevents instrument focus"));
   const auto& Panel=Menu->GetWidgetFromName(TEXT("Panel_1"))->GetCachedGeometry();
   const auto& Viewport=Menu->GetWidgetFromName(TEXT("MenuViewport"))->GetCachedGeometry();
-  Expect(FMath::IsNearlyEqual(Panel.GetAbsolutePosition().X,Viewport.GetAbsolutePosition().X,1.0),TEXT("Pause controls are aligned to the viewport's left edge"));
-  Expect(PauseRowsFit(Menu),TEXT("All six pause labels fit in one line with a common left edge and no overlap"));
-  PresentationPhoto(TEXT("pause-left.png"),true);At=Now;Stage=53;return true;}
+  Expect(Panel.LocalToAbsolute(Panel.GetLocalSize()*.5).Equals(Viewport.LocalToAbsolute(Viewport.GetLocalSize()*.5),1.),TEXT("Pause is a centered window"));
+  Expect(Menu->GetWidgetFromName(TEXT("MenuCoverArt"))->GetVisibility()==ESlateVisibility::Collapsed,TEXT("The centered pause window sits over the real game view"));
+  const auto Cursor=FSlateApplication::Get().GetCursorPos();
+  UE_LOG(LogTemp,Display,TEXT("INTERACTION CURSOR target=%s before=%s pause=%s"),*CursorTarget.ToString(),*PauseCursor.ToString(),*Cursor.ToString());
+  Expect(PauseCursor.Equals(CursorTarget,12.)&&Cursor.Equals(PauseCursor,12.),TEXT("Opening pause keeps the cursor at its pre-pause location"));
+  Expect(PauseRowsFit(Menu),TEXT("All six pause labels are centered, single-line and non-overlapping"));
+  PresentationPhoto(TEXT("pause-centered.png"),true);At=Now;Stage=53;return true;}
  if(Stage==53&&Now>At+.2){auto* Menu=CastChecked<UUserWidget>(Obj(Manager,TEXT("View")));CastChecked<UButton>(Menu->GetWidgetFromName(TEXT("PauseResume")))->OnClicked.Broadcast();At=Now;Stage=6;return true;}
- if(Stage==6&&Now>At+.3){Expect(Flag(DeckActor,TEXT("ControlsEnabled")),TEXT("Returning from menu restores only the active instrument gates"));InteractionAccess::Back(PC);At=Now;Stage=7;return true;}
+ if(Stage==6&&Now>At+.3){Expect(Flag(DeckActor,TEXT("ControlsEnabled")),TEXT("Returning from menu restores only the active instrument gates"));const auto Cursor=FSlateApplication::Get().GetCursorPos();Expect(Cursor.Equals(PauseCursor,12.),TEXT("Resuming the focused instrument preserves the cursor"));InteractionAccess::Back(PC);At=Now;Stage=7;return true;}
  if(Stage==7&&Now>At+.6){Expect(Mode()==0&&!Flag(DeckActor,TEXT("ControlsEnabled")),TEXT("Repeated focus/return cycle leaves the desk ready"));PressEscape(W);At=Now;Stage=8;return true;}
  if(Stage==8&&Now>At+.2){Expect(W->IsPaused()&&PC->bShowMouseCursor&&!Obj(PC,TEXT("HoveredInstrument")),TEXT("Escape also pauses from the desk and clears the hover"));Finish();return true;}
  return true;

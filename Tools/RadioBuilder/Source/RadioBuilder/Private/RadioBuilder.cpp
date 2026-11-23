@@ -181,6 +181,7 @@ void TextReturn(UWidgetBlueprint* B,FName Name,TFunction<UEdGraphPin*(UEdGraph*)
 #include "DeskControlsFinish.inl"
 #include "WinterPass.inl"
 #include "NotebookEraser.inl"
+#include "MenuCursorFinish.inl"
 #include "TerminalVerify.inl"
 class FRadioBuilderModule : public IModuleInterface {
 public:
@@ -195,6 +196,7 @@ public:
   if(Param(TEXT("PortraitPaper")))Once([](){TerminalIntegration::PortraitPaper();});
   if(Param(TEXT("DeskFinish")))Once([](){DeskFinish::Build();});
   if(Param(TEXT("NotebookEraser")))Once([](){NotebookEraser::Build();});
+  if(Param(TEXT("MenuCursorFinish")))Once([](){MenuCursorFinish::Build();NotebookEraser::Build();});
   if(Param(TEXT("VisualPolish")))Once([](){VisualPolish::Build();});
   if(Param(TEXT("InstrumentPresentation")))Once([](){InstrumentPresentation::Build();});
   if(Param(TEXT("MenuViewportFinish")))Once([](){InstrumentPresentation::BuildMenuViewport();});

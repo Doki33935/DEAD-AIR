@@ -179,8 +179,25 @@ void PickupAndDrop(UWidgetBlueprint* Notes)
  Def(Collision, TEXT("NewType"), TEXT("NoCollision"));
  Assign(G, X, TEXT("bIsDrawing"), nullptr, TEXT("false"));
  Assign(G, X, TEXT("bEraserHeld"), nullptr, TEXT("true"));
- Link(Pair(G, 200, 140), Pin(Flow(G, X, Notes->SkeletonGeneratedClass, TEXT("MoveEraserTip")), TEXT("Tip")));
  Def(Flow(G, X, UWidget::StaticClass(), TEXT("SetVisibility"), V(G, TEXT("EraserHint"))), TEXT("InVisibility"), TEXT("HitTestInvisible"));
+ auto* Ray = Flow(G, X, APlayerController::StaticClass(), TEXT("DeprojectMousePositionToWorld"), PC(G));
+ X = Pin(Branch(G, X, Pin(Ray, TEXT("ReturnValue"))), TEXT("then"));
+ auto* Paper = V(G, TEXT("EraserPaper"));
+ auto* Plane = Flow(G, X, UKismetMathLibrary::StaticClass(), TEXT("LinePlaneIntersection_OriginNormal"));
+ auto* RayStart = Pin(Ray, TEXT("WorldLocation"));
+ Link(RayStart, Pin(Plane, TEXT("LineStart")));
+ Link(Op(G, TEXT("Add_VectorVector"), RayStart, Op(G, TEXT("Multiply_VectorFloat"), Pin(Ray, TEXT("WorldDirection")), nullptr, TEXT("10000"))), Pin(Plane, TEXT("LineEnd")));
+ Link(Pure(G, USceneComponent::StaticClass(), TEXT("K2_GetComponentLocation"), {{TEXT("self"), Paper}}), Pin(Plane, TEXT("PlaneOrigin")));
+ Link(Pure(G, USceneComponent::StaticClass(), TEXT("GetForwardVector"), {{TEXT("self"), Paper}}), Pin(Plane, TEXT("PlaneNormal")));
+ X = Pin(Branch(G, X, Pin(Plane, TEXT("ReturnValue"))), TEXT("then"));
+ auto* Transform = Pure(G, USceneComponent::StaticClass(), TEXT("K2_GetComponentToWorld"), {{TEXT("self"), Paper}});
+ auto* Local = Call(G, UKismetMathLibrary::StaticClass(), TEXT("BreakVector"));
+ Link(Pure(G, UKismetMathLibrary::StaticClass(), TEXT("InverseTransformLocation"), {{TEXT("T"), Transform}, {TEXT("Location"), Pin(Plane, TEXT("Intersection"))}}), Pin(Local, TEXT("InVec")));
+ auto* Draw = Split(G, Pure(G, UWidgetComponent::StaticClass(), TEXT("GetDrawSize"), {{TEXT("self"), Paper}}));
+ auto* Tip = Call(G, UKismetMathLibrary::StaticClass(), TEXT("MakeVector2D"));
+ Link(Op(G, TEXT("Subtract_DoubleDouble"), Op(G, TEXT("Multiply_DoubleDouble"), Pin(Draw, TEXT("X")), nullptr, TEXT("0.5")), Pin(Local, TEXT("Y"))), Pin(Tip, TEXT("X")));
+ Link(Op(G, TEXT("Subtract_DoubleDouble"), Op(G, TEXT("Multiply_DoubleDouble"), Pin(Draw, TEXT("Y")), nullptr, TEXT("0.5")), Pin(Local, TEXT("Z"))), Pin(Tip, TEXT("Y")));
+ Link(Pin(Tip, TEXT("ReturnValue")), Pin(Flow(G, X, Notes->SkeletonGeneratedClass, TEXT("MoveEraserTip")), TEXT("Tip")));
 
  G = Reset(Notes, TEXT("PutAwayEraser"), X);
  auto* Held = Branch(G, X, V(G, TEXT("bEraserHeld")));
@@ -376,6 +393,7 @@ void Build()
  {
   FitHint(CastChecked<UTextBlock>(Notes->WidgetTree->FindWidget(TEXT("EraserHint"))));
   BrushMotion(Notes);
+  PickupAndDrop(Notes);
   Compile(Notes);
   DeskControlsFinish::SaveAsset(Notes);
   PauseRoute(Notebook);
