@@ -185,6 +185,8 @@ void TextReturn(UWidgetBlueprint* B,FName Name,TFunction<UEdGraphPin*(UEdGraph*)
 #include "NotebookEraser.inl"
 #include "MenuCursorFinish.inl"
 #include "TerminalVerify.inl"
+#include "BlueprintReadability.inl"
+#include "ArtistTexturing.inl"
 namespace WinterTerminalFinish {
 void Build()
 {
@@ -300,6 +302,8 @@ public:
   if(Param(TEXT("WinterPass")))Once([](){WinterPass::Build();});
   if(Param(TEXT("WinterTerminalFinish")))Once([](){WinterTerminalFinish::Build();});
   if(Param(TEXT("CRTGlassFinish")))Once([](){CRTGlass::Build();});
+  if(Param(TEXT("BlueprintReadability")))Once([](){BlueprintReadability::UpdateInteractionHint();DeskControlsFinish::BuildEscapePause();NotebookEraser::UpdateHint();BlueprintReadability::Build();});
+  if(Param(TEXT("DishPaintExport")))Once([](){ArtistTexturing::ExportDish();});
   if(Param(TEXT("SnowPreview")))Check([](){return WinterTerminalFinish::Preview();});
   if(Param(TEXT("TerminalUpgrade")))Once([](){TerminalPersistence::Upgrade();});
   if(Param(TEXT("TerminalAuthoring")))Once([](){TerminalIntegration::Build();});

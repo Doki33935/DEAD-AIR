@@ -70,6 +70,7 @@ bool Tick(){
   Expect(Mode()==0&&!PC->bShowMouseCursor&&!Flag(DeckActor,TEXT("ControlsEnabled")),TEXT("Initial overview has a hidden cursor and no live transport keys"));Expect(!InteractionAccess::FocusActor(PC,nullptr)&&Mode()==0,TEXT("Null instrument is rejected without changing camera"));auto Invalid=W->SpawnActor<AActor>();Expect(!InteractionAccess::FocusActor(PC,Invalid)&&Mode()==0,TEXT("Actor without interface is rejected"));Invalid->Destroy();Expect(!InteractionAccess::FocusActor(PC,Invalid),TEXT("Destroyed actor is rejected"));
   // Freeze only the overview motion for deterministic trace/input assertions; camera timers still run.
   Rig->SetActorTickEnabled(false);auto View=CastChecked<UChildActorComponent>(Obj(Rig,TEXT("ViewCenter")));auto Body=CastChecked<UStaticMeshComponent>(Obj(RadioActor,TEXT("Radio_Body")));View->SetWorldRotation((Body->Bounds.Origin-View->GetComponentLocation()).Rotation());PC->PlayerCameraManager->UpdateCamera(.016f);InteractionAccess::Gaze(PC);Expect(Obj(PC,TEXT("HoveredInstrument"))==RadioActor,TEXT("Real controller gaze trace selects the radio interface"));
+  Expect(FindFProperty<FTextProperty>(PC->GetClass(),TEXT("InstrumentHint"))->GetPropertyValue_InContainer(PC).ToString()==TEXT("ЛКМ - Приблизить"),TEXT("The proximity prompt uses an ASCII hyphen and the requested wording"));
   int Width=0,Height=0;PC->GetViewportSize(Width,Height);UE_LOG(LogTemp,Display,TEXT("INTERACTION viewport %dx%d"),Width,Height);
   Expect(FillsViewport(PC),TEXT("Overview uses the entire viewport"));
   Expect(Body->bRenderCustomDepth&&Body->CustomDepthStencilValue==42&&!CastChecked<UPrimitiveComponent>(Obj(DeckActor,TEXT("Base_dec")))->bRenderCustomDepth,TEXT("Only the hovered instrument writes the outline stencil"));
@@ -114,10 +115,20 @@ bool Tick(){
   Expect(PauseCursor.Equals(CursorTarget,12.)&&Cursor.Equals(PauseCursor,12.),TEXT("Opening pause keeps the cursor at its pre-pause location"));
   Expect(PauseRowsFit(Menu),TEXT("All six pause labels are centered, single-line and non-overlapping"));
   PresentationPhoto(TEXT("pause-centered.png"),true);At=Now;Stage=53;return true;}
- if(Stage==53&&Now>At+.2){auto* Menu=CastChecked<UUserWidget>(Obj(Manager,TEXT("View")));CastChecked<UButton>(Menu->GetWidgetFromName(TEXT("PauseResume")))->OnClicked.Broadcast();At=Now;Stage=6;return true;}
- if(Stage==6&&Now>At+.3){Expect(Flag(DeckActor,TEXT("ControlsEnabled")),TEXT("Returning from menu restores only the active instrument gates"));const auto Cursor=FSlateApplication::Get().GetCursorPos();Expect(Cursor.Equals(PauseCursor,12.),TEXT("Resuming the focused instrument preserves the cursor"));InteractionAccess::Back(PC);At=Now;Stage=7;return true;}
+ if(Stage==53&&Now>At+.2){auto* Menu=CastChecked<UUserWidget>(Obj(Manager,TEXT("View")));CastChecked<UButton>(Menu->GetWidgetFromName(TEXT("PauseMain")))->OnClicked.Broadcast();PressEscape(W);At=Now;Stage=54;return true;}
+ if(Stage==54&&Now>At+.2){
+  auto* Menu=CastChecked<UUserWidget>(Obj(Manager,TEXT("View")));
+  Expect(W->IsPaused()&&!Menu->GetWidgetFromName(TEXT("Modal"))->IsVisible(),TEXT("Escape cancels the confirmation and keeps the game paused"));
+  CastChecked<UButton>(Menu->GetWidgetFromName(TEXT("PauseSettings")))->OnClicked.Broadcast();
+  PressEscape(W);At=Now;Stage=55;return true;}
+ if(Stage==55&&Now>At+.2){
+  auto* Menu=CastChecked<UUserWidget>(Obj(Manager,TEXT("View")));
+  Expect(W->IsPaused()&&CastChecked<UWidgetSwitcher>(Menu->GetWidgetFromName(TEXT("Pages")))->GetActiveWidgetIndex()==1,TEXT("Escape returns from settings to the pause window"));
+  PressEscape(W);At=Now;Stage=6;return true;}
+ if(Stage==6&&Now>At+.3){Expect(!W->IsPaused()&&Flag(DeckActor,TEXT("ControlsEnabled")),TEXT("Second Escape resumes the same focused instrument"));const auto Cursor=FSlateApplication::Get().GetCursorPos();Expect(Cursor.Equals(PauseCursor,12.),TEXT("Resuming the focused instrument preserves the cursor"));InteractionAccess::Back(PC);At=Now;Stage=7;return true;}
  if(Stage==7&&Now>At+.6){Expect(Mode()==0&&!Flag(DeckActor,TEXT("ControlsEnabled")),TEXT("Repeated focus/return cycle leaves the desk ready"));PressEscape(W);At=Now;Stage=8;return true;}
- if(Stage==8&&Now>At+.2){Expect(W->IsPaused()&&PC->bShowMouseCursor&&!Obj(PC,TEXT("HoveredInstrument")),TEXT("Escape also pauses from the desk and clears the hover"));Finish();return true;}
+ if(Stage==8&&Now>At+.2){Expect(W->IsPaused()&&PC->bShowMouseCursor&&!Obj(PC,TEXT("HoveredInstrument")),TEXT("Escape also pauses from the desk and clears the hover"));PressEscape(W);At=Now;Stage=9;return true;}
+ if(Stage==9&&Now>At+.25){Expect(!W->IsPaused()&&!PC->bShowMouseCursor&&Mode()==0,TEXT("Second Escape restores captured mouse look at the desk"));Finish();return true;}
  return true;
 }
 }

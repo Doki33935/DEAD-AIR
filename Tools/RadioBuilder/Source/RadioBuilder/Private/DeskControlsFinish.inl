@@ -99,22 +99,74 @@ void BuildDeckLabels()
  SaveAsset(Deck);
 }
 
+void BuildPauseKeyHandler(UBlueprint* Manager)
+{
+ constexpr auto Name = TEXT("HandlePauseKey");
+ Declare(Manager, {Name});
+ UEdGraphPin* Exec;
+ auto* G = Reset(Manager, Name, Exec);
+ auto* Paused = Pin(Call(G, UGameplayStatics::StaticClass(), TEXT("IsGamePaused")), TEXT("ReturnValue"));
+ auto* Mode = Branch(G, Exec, Paused);
+ auto* Open = Pin(Mode, TEXT("else"));
+ Invoke(Manager, G, Open, TEXT("OpenPause"));
+
+ auto* View = V(G, TEXT("View"));
+ auto* ViewClass = CastChecked<UClass>(View->PinType.PinSubCategoryObject.Get());
+ auto* Modal = Ext(G, ViewClass, TEXT("Modal"), View);
+ auto* PausedPath = Pin(Mode, TEXT("then"));
+ auto* ModalVisible = Flow(G, PausedPath, UWidget::StaticClass(), TEXT("IsVisible"), Modal);
+ auto* Dialog = Branch(G, PausedPath, Pin(ModalVisible, TEXT("ReturnValue")));
+ auto* Cancel = Pin(Dialog, TEXT("then"));
+ Invoke(Manager, G, Cancel, TEXT("CancelAction"));
+
+ auto* Pages = Ext(G, ViewClass, TEXT("Pages"), View);
+ auto* PagePath = Pin(Dialog, TEXT("else"));
+ auto* Index = Flow(G, PagePath, UWidgetSwitcher::StaticClass(), TEXT("GetActiveWidgetIndex"), Pages);
+ auto* Page = Pin(Index, TEXT("ReturnValue"));
+ auto* PausePage = Branch(G, PagePath, Op(G, TEXT("EqualEqual_IntInt"), Page, nullptr, TEXT("1")));
+ auto* Resume = Pin(PausePage, TEXT("then"));
+ Invoke(Manager, G, Resume, TEXT("ResumeGame"));
+ auto* Settings = Branch(G, Pin(PausePage, TEXT("else")), Op(G, TEXT("EqualEqual_IntInt"), Page, nullptr, TEXT("3")));
+ auto* SaveSettings = Pin(Settings, TEXT("then"));
+ Invoke(Manager, G, SaveSettings, TEXT("SettingsBack"));
+ auto* OtherPage = Pin(Settings, TEXT("else"));
+ Invoke(Manager, G, OtherPage, TEXT("Back"));
+ Compile(Manager);
+ SaveAsset(Manager);
+}
+
 void BuildEscapePause()
 {
  auto* Controller = LoadObject<UBlueprint>(nullptr, TEXT("/Game/Interaction/BP_OperatorController"));
  auto* Manager = LoadObject<UBlueprint>(nullptr, TEXT("/Game/UI/BP_MenuManager"));
  check(Controller && Manager);
+ BuildPauseKeyHandler(Manager);
  auto* Graph = Events(Controller);
  const auto Existing = Graph->Nodes.FindByPredicate([](const UEdGraphNode* Node)
  {
   const auto* Key = Cast<UK2Node_InputKey>(Node);
   return Key && Key->InputKey == EKeys::Escape;
  });
- if (Existing) return;
+ if (Existing)
+ {
+  auto* Key = CastChecked<UK2Node_InputKey>(*Existing);
+  Key->bExecuteWhenPaused = true;
+  for (auto Node : Graph->Nodes)
+   if (auto* Old = Cast<UK2Node_CallFunction>(Node); Old && Old->GetFunctionName() == TEXT("OpenPause"))
+   {
+    Old->SetFromFunction(Manager->GeneratedClass->FindFunctionByName(TEXT("HandlePauseKey")));
+    Old->ReconstructNode();
+   }
+  FBlueprintEditorUtils::MarkBlueprintAsModified(Controller);
+  Compile(Controller);
+  SaveAsset(Controller);
+  return;
+ }
 
  auto* Key = Node<UK2Node_InputKey>(Graph);
  Key->InputKey = EKeys::Escape;
  Key->bConsumeInput = true;
+ Key->bExecuteWhenPaused = true;
  Key->AllocateDefaultPins();
  Key->NodePosX = -620;
  Key->NodePosY = 1170;
@@ -129,7 +181,7 @@ void BuildEscapePause()
  auto* Ready = Op(Graph, TEXT("BooleanAND"), InGame, Op(Graph, TEXT("Not_PreBool"), Busy));
  Ready = Op(Graph, TEXT("BooleanAND"), Ready, Op(Graph, TEXT("EqualEqual_IntInt"), Fade, nullptr, TEXT("0")));
  Exec = Pin(Branch(Graph, Exec, Ready), TEXT("then"));
- Flow(Graph, Exec, Manager->GeneratedClass, TEXT("OpenPause"), Menu);
+ Flow(Graph, Exec, Manager->GeneratedClass, TEXT("HandlePauseKey"), Menu);
  Invoke(Controller, Graph, Exec, TEXT("UpdateInteraction"));
  FBlueprintEditorUtils::MarkBlueprintAsModified(Controller);
  Compile(Controller);

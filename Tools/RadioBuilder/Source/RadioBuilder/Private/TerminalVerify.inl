@@ -80,6 +80,8 @@ bool Tick(){
  static FTransform EraserRest;
  if(Stage==11&&Now>At+.65){auto Eraser=CastChecked<UPrimitiveComponent>(Obj(Pad,TEXT("Eraser")));auto PC=UGameplayStatics::GetPlayerController(W,0);FVector2D Pixel;FHitResult Hit;bool Reach=UGameplayStatics::ProjectWorldToScreen(PC,Eraser->Bounds.Origin,Pixel)&&PC->GetHitResultAtScreenPosition(Pixel,ECC_Visibility,true,Hit)&&Hit.GetComponent()==Eraser;EraserRest=Eraser->GetComponentTransform();if(Reach)PC->SetMouseLocation(FMath::RoundToInt(Pixel.X),FMath::RoundToInt(Pixel.Y));Eraser->OnClicked.Broadcast(Eraser,EKeys::LeftMouseButton);
   Expect(Reach&&Flag(Notes,TEXT("bEraserHeld"))&&Count(Notes,TEXT("Segments"))==SavedSegments&&Eraser->GetCollisionEnabled()==ECollisionEnabled::NoCollision,TEXT("The physical eraser is picked up without clearing the drawing"));
+  auto* Hint=CastChecked<UTextBlock>(Notes->GetWidgetFromName(TEXT("EraserHint")));
+  Expect(Hint->IsVisible()&&Hint->GetText().ToString()==NotebookEraser::HintText,TEXT("The active eraser hint uses short hyphens and no dot"));
   float CursorX=0,CursorY=0;PC->GetMousePosition(CursorX,CursorY);FVector2D TipPixel;auto TipWorld=Eraser->GetComponentLocation()-Eraser->GetForwardVector()*2.05;auto PaperLocal=Paper->GetComponentTransform().InverseTransformPosition(TipWorld);PaperLocal.X=0;
   Expect(UGameplayStatics::ProjectWorldToScreen(PC,Paper->GetComponentTransform().TransformPosition(PaperLocal),TipPixel)&&FVector2D::Distance(TipPixel,FVector2D(CursorX,CursorY))<1.5,TEXT("Pickup places the eraser tip immediately at the actual cursor"));
   const TArray<FMark> Lines={{{240,265},{765,265}},{{240,385},{765,385}}};NotebookMarks(Notes,&Lines);

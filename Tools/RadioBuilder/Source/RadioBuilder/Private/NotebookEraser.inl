@@ -5,6 +5,16 @@
 namespace NotebookEraser {
 using namespace ReceiverUpgrade;
 constexpr auto Scratch = TEXT("EraserFragments");
+constexpr auto HintText = TEXT("ЛКМ - Стирать    ПКМ - Положить");
+
+void UpdateHint()
+{
+ auto* Notes = LoadObject<UWidgetBlueprint>(nullptr, TEXT("/Game/My_content/BPS/blocknote_test_2/BP_Blocknote"));
+ auto* Hint = CastChecked<UTextBlock>(Notes->WidgetTree->FindWidget(TEXT("EraserHint")));
+ Hint->SetText(FText::FromString(HintText));
+ Compile(Notes);
+ DeskControlsFinish::SaveAsset(Notes);
+}
 using Input = TPair<const TCHAR*, UEdGraphPin*>;
 
 UEdGraphPin* Pure(UEdGraph* G, UClass* Owner, const TCHAR* Name, std::initializer_list<Input> Inputs)
@@ -415,7 +425,7 @@ void Build()
  auto* Segment = CastChecked<UScriptStruct>(SegmentType.PinSubCategoryObject.Get());
  Variable(Notes, Scratch, SegmentType);
  auto* Canvas = CastChecked<UCanvasPanel>(Notes->WidgetTree->RootWidget);
- auto* Hint = TerminalIntegration::Label(Notes, Canvas, TEXT("EraserHint"), TEXT("ЛКМ — стирать · ПКМ — положить"), 19, 20, 46, 790, 28);
+ auto* Hint = TerminalIntegration::Label(Notes, Canvas, TEXT("EraserHint"), HintText, 19, 20, 46, 790, 28);
  Hint->SetVisibility(ESlateVisibility::Collapsed);
  for (auto Name : {TEXT("EraseAtTip"), TEXT("MoveEraserTip"), TEXT("SweepEraserTip")})
   TerminalIntegration::Function(Notes, Name, {{TEXT("Tip"), XY}});
