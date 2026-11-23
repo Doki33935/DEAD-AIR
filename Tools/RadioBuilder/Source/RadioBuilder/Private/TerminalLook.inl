@@ -51,9 +51,12 @@ void Build()
  auto* Header = Cast<UBorder>(Find(TEXT("TerminalHeader")));
  if (!Header)
  {
-  Header = Fill(UI, Desktop, TEXT("TerminalHeader"), Dark, 0, 0, 948, 96);
+  Header = Fill(UI, Desktop, TEXT("TerminalHeader"), Dark, 0, 0, 960, 96);
   CastChecked<UCanvasPanelSlot>(Header->Slot)->SetZOrder(1);
  }
+ Frame(Find(TEXT("Programs")), 0, 0, 960, 720);
+ Frame(Find(TEXT("DesktopPaper")), 0, 0, 960, 720);
+ Frame(Header, 0, 0, 960, 96);
  auto* Title = CastChecked<UTextBlock>(Find(TEXT("DesktopFooter")));
  Title->SetText(FText::FromString(TEXT("Служебный терминал")));
  Typography(Title, 31, Cream);
@@ -105,10 +108,11 @@ void Build()
   check(Canvas->GetChildrenCount() == 2);
 
   CastChecked<UBorder>(Find(*(Name + TEXT("Paper"))))->SetBrushColor(ScreenPaper);
+  Frame(Find(*(Name + TEXT("Paper"))), 0, 0, 960, 720);
   auto* SectionBar = CastChecked<UBorder>(Find(*(Name + TEXT("TitleBar"))));
   SectionBar->SetBrush(FSlateColorBrush(Dark));
   SectionBar->SetBrushColor(FLinearColor::White);
-  Frame(SectionBar, 0, 0, 948, 80);
+  Frame(SectionBar, 0, 0, 960, 80);
   Typography(CastChecked<UTextBlock>(Find(*(Name + TEXT("Title")))), 30, Cream);
   auto* Close = CastChecked<UButton>(Find(*(Name + TEXT("Close"))));
   Frame(Close, 862, 13, 68, 52);

@@ -291,13 +291,17 @@ void FitCRT(UWidgetComponent* Display)
 {
  Display->Modify();
  Display->SetRelativeLocation(FVector(-.445, 12.34, 26.02));
- Display->SetRelativeScale3D(FVector(.030268, .03202, .0319));
+ const auto Size = Display->GetDrawSize();
+ check(Size.X > 0 && Size.Y > 0);
+ Display->SetRelativeScale3D(FVector(.030268, .03202 * 960 / Size.X, .0319 * 720 / Size.Y));
 }
 
 void RoundCRTCorners()
 {
  auto* Display = LoadObject<UMaterial>(nullptr, TEXT("/Game/Computer/Art/M_CRTDisplay"));
- check(Display && Display->Opacity.Expression);
+ check(Display);
+ if (Display->BlendMode == BLEND_Masked && Display->OpacityMask.Expression) return;
+ check(Display->Opacity.Expression);
  if (auto* Existing = Cast<UMaterialExpressionCustom>(Display->Opacity.Expression))
   if (Existing->Description == TEXT("Rounded CRT aperture")) return;
  auto* Rounded = Expression<UMaterialExpressionCustom>(Display);

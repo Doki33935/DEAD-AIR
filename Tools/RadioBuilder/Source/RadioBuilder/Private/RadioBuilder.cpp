@@ -181,6 +181,7 @@ void TextReturn(UWidgetBlueprint* B,FName Name,TFunction<UEdGraphPin*(UEdGraph*)
 #include "InstrumentPresentation.inl"
 #include "DeskControlsFinish.inl"
 #include "WinterPass.inl"
+#include "CRTGlass.inl"
 #include "NotebookEraser.inl"
 #include "MenuCursorFinish.inl"
 #include "TerminalVerify.inl"
@@ -298,6 +299,7 @@ public:
   if(Param(TEXT("PauseMenuFinish")))Once([](){DeskControlsFinish::FormatPauseMenu();});
   if(Param(TEXT("WinterPass")))Once([](){WinterPass::Build();});
   if(Param(TEXT("WinterTerminalFinish")))Once([](){WinterTerminalFinish::Build();});
+  if(Param(TEXT("CRTGlassFinish")))Once([](){CRTGlass::Build();});
   if(Param(TEXT("SnowPreview")))Check([](){return WinterTerminalFinish::Preview();});
   if(Param(TEXT("TerminalUpgrade")))Once([](){TerminalPersistence::Upgrade();});
   if(Param(TEXT("TerminalAuthoring")))Once([](){TerminalIntegration::Build();});
