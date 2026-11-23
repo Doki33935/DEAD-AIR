@@ -45,7 +45,7 @@ bool SeatAudit(){
   Expect(Props==4&&RemovedProps==0,TEXT("All four desk props exist with the system unit and headphones removed"));
   FHitResult H;Expect(Trace(Table,FVector(456,256,0),160,0,H)&&FMath::Abs(H.ImpactPoint.Z-89.656)<.02,TEXT("Expanded tabletop has collision at its new front inner corner"));
   Expect(FMath::Abs(TapeGap()-.02)<.03,TEXT("Loose cassette rests on the real tabletop"));
-  for(TActorIterator<APointLight> It(W);It;++It)if(It->GetActorLabel()==TEXT("ROOM — central dim bulb")){auto L=It->GetLightComponent();Expect(L->bUseTemperature&&FMath::Abs(L->Temperature-3300)<1&&FMath::Abs(L->Intensity-1.25)<.01,TEXT("Ceiling bulb is warm 3300 K at the original dim intensity"));}
+  for(TActorIterator<APointLight> It(W);It;++It)if(It->GetActorLabel()==TEXT("ROOM — central dim bulb")){auto L=It->GetLightComponent();Expect(L->bUseTemperature&&FMath::Abs(L->Temperature-3300)<1&&FMath::Abs(L->Intensity-6)<.01,TEXT("Ceiling bulb restores warm 3300 K room lighting at 6 cd"));}
   InteractionAccess::Focus(W,TEXT("BP_TapeDeckIntegrated_C"));At=Now;Stage=1;return true;
  }
  if(Stage==1&&Now>At+.8){Shell->OnClicked.Broadcast(Shell,EKeys::LeftMouseButton);At=Now;Stage=2;return true;}

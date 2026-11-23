@@ -358,6 +358,9 @@ void Room(const TCHAR* Path, UMaterial* Wood, UMaterial* Computer, UMaterial* Kn
 {
  check(FEditorFileUtils::LoadMap(FPackageName::LongPackageNameToFilename(Path, FPackageName::GetMapPackageExtension()), false, true));
  auto* World = GEditor->GetEditorWorldContext().World();
+ bool HasTerrainAsset = false;
+ for (TActorIterator<AStaticMeshActor> It(World); It; ++It)
+  if (It->GetActorLabel() == TEXT("WINTER — Terrain 005")) { HasTerrainAsset = true; break; }
  bool FoundDesk = false, FoundSky = false, FoundDish = false;
  for (TActorIterator<AStaticMeshActor> It(World); It; ++It)
  {
@@ -384,12 +387,15 @@ void Room(const TCHAR* Path, UMaterial* Wood, UMaterial* Computer, UMaterial* Kn
   }
   if (Name == TEXT("SM_DishLatestClean") || Name == TEXT("SM_WinterDish"))
   {
-   It->Modify();
-   Part->Modify();
-   Part->SetStaticMesh(Dish);
-   It->SetActorLocation(FVector(2580, 1860, -178));
-   It->SetActorRotation(FRotator(0, -12, 0));
-   It->SetActorScale3D(FVector(3.6));
+   if (!HasTerrainAsset)
+   {
+    It->Modify();
+    Part->Modify();
+    Part->SetStaticMesh(Dish);
+    It->SetActorLocation(FVector(2580, 1860, -178));
+    It->SetActorRotation(FRotator(0, -12, 0));
+    It->SetActorScale3D(FVector(3.6));
+   }
    FoundDish = true;
   }
   if (Name == TEXT("SM_vdbmabvva_tier_2_fbf245"))
@@ -427,10 +433,13 @@ void Room(const TCHAR* Path, UMaterial* Wood, UMaterial* Computer, UMaterial* Kn
  auto* Plane = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Plane"));
  auto* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube"));
  check(Plane && Cube);
- ExteriorMesh(World, TEXT("WINTER — lower snowfield"), Cube, Ground,
-              FVector(1700, 2000, -350), FRotator::ZeroRotator, FVector(120, 120, .2));
- ExteriorMesh(World, TEXT("WINTER — near snowy ridge"), Ridge, CastChecked<UMaterial>(Ridge->GetMaterial(0)),
-              FVector(1040, 2250, -355), FRotator(0, 147, 0), FVector(1, 1, 1));
+ if (!HasTerrainAsset)
+ {
+  ExteriorMesh(World, TEXT("WINTER — lower snowfield"), Cube, Ground,
+               FVector(1700, 2000, -350), FRotator::ZeroRotator, FVector(120, 120, .2));
+  ExteriorMesh(World, TEXT("WINTER — near snowy ridge"), Ridge, CastChecked<UMaterial>(Ridge->GetMaterial(0)),
+               FVector(1040, 2250, -355), FRotator(0, 147, 0), FVector(1, 1, 1));
+ }
  for (int32 Layer = 0; Layer < 3; ++Layer)
  {
   const double Distance = 115.0 + Layer * 255.0;

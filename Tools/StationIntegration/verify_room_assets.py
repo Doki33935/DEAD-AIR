@@ -59,7 +59,7 @@ for actor in actors:
             windows += 1
 expect(windows == 2, 'Both window panes are transparent')
 bulb = next(a for a in actors if a.get_actor_label() == 'ROOM — central dim bulb')
-expect(abs(bulb.light_component.get_editor_property('intensity') - 1.25) < .01, 'Main room light reduced from 6 to 1.25 cd')
+expect(abs(bulb.light_component.get_editor_property('intensity') - 6) < .01, 'Main room light is restored to 6 cd')
 keyboard = [a for a in actors if isinstance(a, u.StaticMeshActor) and a.static_mesh_component.static_mesh
             and a.static_mesh_component.static_mesh.get_name() == 'KeyboardRetro']
 expect(len(keyboard) == 1, 'One original retro keyboard is present')
@@ -70,11 +70,14 @@ monitor_body = next(c for c in monitor.get_components_by_class(u.StaticMeshCompo
 mc, me, _ = u.SystemLibrary.get_component_bounds(monitor_body)
 expect(keyboard[0].get_actor_location().x + 8.5 < mc.x - me.x and abs(kc.y - mc.y) < 3, '17 cm keyboard case stays in front of monitor; cable extends behind the case')
 tiny = next(a for a in actors if a.get_actor_label() == 'ROOM — tiny desk lamp')
-expect(0 < tiny.light_component.get_editor_property('intensity') <= .1, 'Desk lamp is a very weak local light')
+expect(abs(tiny.light_component.get_editor_property('intensity') - .58) < .01, 'Desk lamp is a local .58 cd light')
 dc, de, _ = u.SystemLibrary.get_component_bounds(body)
 expect(abs(dc.x - 414) < .1 and abs(dc.y - 402) < .1, 'Deck moved onto the free part of the desk')
 dishes = [a for a in actors if isinstance(a, u.StaticMeshActor) and a.static_mesh_component.static_mesh
-          and a.static_mesh_component.static_mesh.get_name() == 'SM_DishLatestClean']
-expect(len(dishes) == 1, 'New checked Yarik dish replaces the old scene mesh')
+          and a.static_mesh_component.static_mesh.get_name() == 'SM_WinterDish']
+expect(len(dishes) == 1 and abs(dishes[0].get_actor_scale3d().x - 13.7) < .01, 'One enlarged Yarik dish stands behind the pass')
+mountains = [a for a in actors if isinstance(a, u.StaticMeshActor) and a.static_mesh_component.static_mesh
+             and a.static_mesh_component.static_mesh.get_name() == 'SM_Terrain005']
+expect(len(mountains) == 1, 'The supplied Terrain 005 geometry is installed in the scene')
 expect(tiny.light_component.get_editor_property('use_temperature') and abs(tiny.light_component.get_editor_property('temperature') - 2900) < 1, 'Desk task light uses a warm 2900 K temperature')
 u.log('ROOM ASSET VERIFY COMPLETE: %d checks, 0 failures' % checks)
