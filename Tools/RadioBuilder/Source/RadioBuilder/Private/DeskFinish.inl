@@ -11,6 +11,7 @@ void Build(){
  if(!Menu->WidgetTree->FindWidget(TEXT("NewGameFit"))){Text->RemoveFromParent();auto Fit=Menu->WidgetTree->ConstructWidget<UScaleBox>(UScaleBox::StaticClass(),TEXT("NewGameFit"));Fit->SetStretch(EStretch::ScaleToFit);Fit->SetStretchDirection(EStretchDirection::DownOnly);Fit->SetContent(Text);Button->SetContent(Fit);}
  Compile(Menu);Save(Menu);
  Notes=LoadObject<UWidgetBlueprint>(nullptr,TEXT("/Game/My_content/BPS/blocknote_test_2/BP_Blocknote"));Notebook=LoadObject<UBlueprint>(nullptr,TEXT("/Game/Computer/BP_NotebookInstrument"));check(Notes&&Notebook);
+ if(Graph(Notes,TEXT("TakeEraser")))return;
  Notes->WidgetTree->FindWidget(TEXT("ClearPage"))->SetVisibility(ESlateVisibility::Collapsed);Compile(Notes);Save(Notes);
  auto W=GEditor->GetEditorWorldContext().World();auto Actor=InteractionAccess::Find(W,TEXT("BP_NotebookInstrument_C"));check(Actor);
  auto Root=Notebook->SimpleConstructionScript->GetRootNodes()[0];auto Eraser=CastChecked<UStaticMeshComponent>(Part(Notebook,Root,TEXT("Eraser"),UStaticMeshComponent::StaticClass())->ComponentTemplate);

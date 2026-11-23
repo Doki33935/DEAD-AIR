@@ -6,6 +6,18 @@ int Count(UObject* O,const TCHAR* Name){auto P=FindFProperty<FArrayProperty>(O->
 FVector WorldPixel(UWidgetComponent* W,FVector2D P){auto D=W->GetDrawSize();return W->GetComponentTransform().TransformPosition(FVector(0,D.X*.5-P.X,D.Y*.5-P.Y));}
 bool Move(UWidgetInteractionComponent* Pointer,UWidgetComponent* W,FVector2D Pixel){auto World=W->GetWorld();auto PC=UGameplayStatics::GetPlayerController(World,0);auto Start=PC->PlayerCameraManager->GetCameraLocation();auto End=WorldPixel(W,Pixel);FHitResult Hit;FCollisionQueryParams Q(SCENE_QUERY_STAT(TerminalPointer),true);bool Good=World->LineTraceSingleByChannel(Hit,Start,End+(End-Start).GetSafeNormal()*2,ECC_Visibility,Q)&&Hit.GetComponent()==W;Pointer->SetCustomHitResult(Hit);Pointer->TickComponent(.016f,LEVELTICK_All,nullptr);if(!Good)UE_LOG(LogTemp,Display,TEXT("TERMINAL POINTER hit=%s expected=%s pixel=%s world=%s"),*GetNameSafe(Hit.GetComponent()),*W->GetName(),*Pixel.ToString(),*End.ToString());return Good;}
 bool Button(UWidgetInteractionComponent* Pointer,UWidgetComponent* W,UWidget* Target){auto UI=W->GetUserWidgetObject();auto Geometry=Target->GetCachedGeometry();auto Center=UI->GetCachedGeometry().AbsoluteToLocal(Geometry.LocalToAbsolute(Geometry.GetLocalSize()*.5f));bool Hit=Move(Pointer,W,Center);Pointer->PressPointerKey(EKeys::LeftMouseButton);Pointer->ReleasePointerKey(EKeys::LeftMouseButton);return Hit;}
+struct FMark {FVector2D A,B;};
+TArray<FMark> NotebookMarks(UObject* Notes,const TArray<FMark>* Replacement=nullptr){
+ auto* P=FindFProperty<FArrayProperty>(Notes->GetClass(),TEXT("Segments"));check(P);
+ auto* Segment=CastFieldChecked<FStructProperty>(P->Inner)->Struct;
+ FStructProperty *A=nullptr,*B=nullptr;
+ for(TFieldIterator<FStructProperty> F(Segment);F;++F){if(F->GetName().StartsWith(TEXT("A_")))A=*F;if(F->GetName().StartsWith(TEXT("B_")))B=*F;}
+ check(A&&B);FScriptArrayHelper Values(P,P->ContainerPtrToValuePtr<void>(Notes));
+ if(Replacement)Values.Resize(Replacement->Num());
+ TArray<FMark> Out;
+ for(int32 I=0;I<Values.Num();++I){auto* First=A->ContainerPtrToValuePtr<FVector2D>(Values.GetRawPtr(I));auto* Last=B->ContainerPtrToValuePtr<FVector2D>(Values.GetRawPtr(I));if(Replacement){*First=(*Replacement)[I].A;*Last=(*Replacement)[I].B;}Out.Add({*First,*Last});}
+ return Out;
+}
 bool Tick(){
  static bool Requested=false;static int Stage=0,Checks=0,Failures=0;static double Started=FPlatformTime::Seconds(),At=0;static int SavedSegments=0;static FString Prefix=FString::Printf(TEXT("DA_TERM_QA_%lld"),FDateTime::Now().GetTicks());static UWidgetInteractionComponent* Pointer=nullptr;
  double Now=FPlatformTime::Seconds();auto Expect=[&](bool Good,const TCHAR* Label){Checks++;if(!Good)Failures++;UE_LOG(LogTemp,Display,TEXT("TERMINAL VERIFY %s: %s"),Good?TEXT("PASS"):TEXT("FAIL"),Label);};
@@ -43,7 +55,27 @@ bool Tick(){
   Expect(Move(Pointer,Paper,FVector2D(250,180)),TEXT("Drawing surface is physically reachable"));Pointer->PressPointerKey(EKeys::LeftMouseButton);for(int I=1;I<=12;I++)Move(Pointer,Paper,FVector2D(250+I*25,180+I*11));Pointer->ReleasePointerKey(EKeys::LeftMouseButton);Expect(Count(Notes,TEXT("Segments"))>=8&&!Flag(Notes,TEXT("bIsDrawing")),TEXT("Held LMB creates freehand segments and release ends the stroke"));At=Now;Stage=9;return true;}
  if(Stage==9&&Now>At+.3){Photo(TEXT("notebook-drawing.png"));SavedSegments=Count(Notes,TEXT("Segments"));Run(Manager,TEXT("OpenPause"));String(Manager,TEXT("SelectedKey"),Prefix+TEXT("_Manual_1"));Run(Manager,TEXT("CaptureAndSave"));Expect(Flag(Manager,TEXT("LastSaveSucceeded")),TEXT("Checkpoint including notebook and monitor saves successfully"));Run(Notes,TEXT("ClearDrawing"));Bool(Monitor,TEXT("Powered"),false);Run(Monitor,TEXT("ApplyPowerState"));Run(Manager,TEXT("RequestLoad"));At=Now;Stage=10;return true;}
  if(Stage==10&&Now>At+.65){Expect(Count(Notes,TEXT("Segments"))==SavedSegments&&Flag(Monitor,TEXT("Powered"))&&Count(Monitor,TEXT("ReadMessages"))==1&&!Flag(Notes,TEXT("bIsDrawing")),TEXT("Load restores drawing, power and read mail without a stuck stroke"));Expect((InteractionAccess::Property(InteractionAccess::Control(W),TEXT("ActiveInstrument"))==Pad&&Flag(Pad,TEXT("ControlsEnabled")))||InteractionAccess::FocusActor(W,Pad),TEXT("Loaded session retains usable notebook focus or permits normal refocus"));At=Now;Stage=11;return true;}
- if(Stage==11&&Now>At+.65){auto Eraser=CastChecked<UPrimitiveComponent>(Obj(Pad,TEXT("Eraser")));auto PC=UGameplayStatics::GetPlayerController(W,0);FVector2D Pixel;FHitResult Hit;bool Reach=UGameplayStatics::ProjectWorldToScreen(PC,Eraser->Bounds.Origin,Pixel)&&PC->GetHitResultAtScreenPosition(Pixel,ECC_Visibility,true,Hit)&&Hit.GetComponent()==Eraser;Eraser->OnClicked.Broadcast(Eraser,EKeys::LeftMouseButton);Expect(Reach&&Count(Notes,TEXT("Segments"))==0&&Notes->GetWidgetFromName(TEXT("ClearPage"))->GetVisibility()==ESlateVisibility::Collapsed,TEXT("Physical eraser is reachable and clears paper; old UI button is hidden"));
+ static FTransform EraserRest;
+ if(Stage==11&&Now>At+.65){auto Eraser=CastChecked<UPrimitiveComponent>(Obj(Pad,TEXT("Eraser")));auto PC=UGameplayStatics::GetPlayerController(W,0);FVector2D Pixel;FHitResult Hit;bool Reach=UGameplayStatics::ProjectWorldToScreen(PC,Eraser->Bounds.Origin,Pixel)&&PC->GetHitResultAtScreenPosition(Pixel,ECC_Visibility,true,Hit)&&Hit.GetComponent()==Eraser;EraserRest=Eraser->GetComponentTransform();Eraser->OnClicked.Broadcast(Eraser,EKeys::LeftMouseButton);
+  Expect(Reach&&Flag(Notes,TEXT("bEraserHeld"))&&Count(Notes,TEXT("Segments"))==SavedSegments&&Eraser->GetCollisionEnabled()==ECollisionEnabled::NoCollision,TEXT("The physical eraser is picked up without clearing the drawing"));
+  const TArray<FMark> Lines={{{240,265},{765,265}},{{240,385},{765,385}}};NotebookMarks(Notes,&Lines);
+  const auto Before=Eraser->GetComponentLocation();
+  Expect(Move(Pointer,Paper,FVector2D(500,265))&&!Eraser->GetComponentLocation().Equals(Before,.1)&&Count(Notes,TEXT("Segments"))==2,TEXT("Held eraser follows the physical mouse without erasing on hover"));
+  Pointer->PressPointerKey(EKeys::LeftMouseButton);Pointer->ReleasePointerKey(EKeys::LeftMouseButton);
+  const auto Cuts=NotebookMarks(Notes);
+  Expect(Cuts.Num()==3&&Cuts[0].A.Equals({240,265},.1)&&Cuts[0].B.Equals({478,265},1.2)&&Cuts[1].A.Equals({522,265},1.2)&&Cuts[1].B.Equals({765,265},.1)&&Cuts[2].A.Equals({240,385},.1)&&Cuts[2].B.Equals({765,385},.1),TEXT("Tip splits a legacy long segment at the 22-pixel circle and keeps the other line"));
+  Move(Pointer,Paper,FVector2D(440,385));Pointer->PressPointerKey(EKeys::LeftMouseButton);Move(Pointer,Paper,FVector2D(660,385));Pointer->ReleasePointerKey(EKeys::LeftMouseButton);
+  const auto Sweep=NotebookMarks(Notes);
+  Expect(Sweep.Num()==4&&Sweep[2].B.Equals({418,385},1.2)&&Sweep[3].A.Equals({682,385},1.2),TEXT("One fast mouse move erases a continuous stripe"));
+  Move(Pointer,Paper,FVector2D(533,341));At=Now;Stage=111;return true;}
+ if(Stage==111&&Now>At+.3){Photo(TEXT("notebook-eraser.png"));At=Now;Stage=112;return true;}
+ if(Stage==112&&Now>At+.2){auto Eraser=CastChecked<UPrimitiveComponent>(Obj(Pad,TEXT("Eraser")));Pointer->PressPointerKey(EKeys::RightMouseButton);Pointer->ReleasePointerKey(EKeys::RightMouseButton);
+  Expect(!Flag(Notes,TEXT("bEraserHeld"))&&Eraser->GetComponentTransform().Equals(EraserRest,.01)&&Flag(Pad,TEXT("ControlsEnabled"))&&Count(Notes,TEXT("Segments"))==4,TEXT("First RMB returns the eraser to its desk position and keeps the notebook active"));
+  Eraser->OnClicked.Broadcast(Eraser,EKeys::LeftMouseButton);Run(Manager,TEXT("OpenPause"));
+  Expect(!Flag(Notes,TEXT("bEraserHeld"))&&Eraser->GetComponentTransform().Equals(EraserRest,.01),TEXT("Pause puts a held eraser safely back on the desk"));
+  String(Manager,TEXT("SelectedKey"),Prefix+TEXT("_Manual_1"));Run(Manager,TEXT("CaptureAndSave"));Run(Notes,TEXT("ClearDrawing"));Run(Manager,TEXT("RequestLoad"));At=Now;Stage=113;return true;}
+ if(Stage==113&&Now>At+.65){Expect(Count(Notes,TEXT("Segments"))==4&&!Flag(Notes,TEXT("bEraserHeld")),TEXT("Erased gaps survive save and load without retaining the held tool"));if(!Flag(Pad,TEXT("ControlsEnabled")))InteractionAccess::FocusActor(W,Pad);At=Now;Stage=114;return true;}
+ if(Stage==114&&Now>At+.65){
   auto Restore=Pad->FindFunction(TEXT("RestoreNotes"));FStructOnScope Params(Restore);auto Array=FindFProperty<FArrayProperty>(Restore,TEXT("SegmentsToRestore"));FScriptArrayHelper Input(Array,Array->ContainerPtrToValuePtr<void>(Params.GetStructMemory()));Input.Resize(5000);Pad->ProcessEvent(Restore,Params.GetStructMemory());Expect(Count(Notes,TEXT("Segments"))==4096,TEXT("Oversized loaded drawing is bounded to 4096 segments"));Run(Notes,TEXT("ClearDrawing"));
   Move(Pointer,Paper,FVector2D(250,180));Pointer->PressPointerKey(EKeys::RightMouseButton);Pointer->ReleasePointerKey(EKeys::RightMouseButton);At=Now;Stage=12;return true;}
  if(Stage==12&&Now>At+.65){Expect(ReceiverVerify::Int(Rig,TEXT("CameraMode"))==0&&!InteractionAccess::Control(W)->bShowMouseCursor&&!Flag(Pad,TEXT("ControlsEnabled")),TEXT("RMB in notebook returns to overview and releases input"));

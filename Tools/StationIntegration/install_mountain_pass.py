@@ -7,6 +7,12 @@ import unreal as u
 ASSETS = '/Game/RoomArt/Winter/Terrain005'
 MAPS = ('/Game/StationIntegration/StationIntegrationMap', '/Game/RoomIntegration/RoomIntegrationMap')
 SOURCES = Path(u.Paths.project_saved_dir()) / 'MountainPass' / 'Sources'
+RIDGES = (
+    ('left pass', (7300, -2300, -460), 34, (1.48, 1.15, .94)),
+    ('left outer spur', (3600, -8200, -580), -74, (1.26, 1.32, 1.10)),
+    ('right pass', (-2050, 8100, -530), -54, (1.42, 1.23, 1.17)),
+    ('right distant crest', (4300, 12100, -720), 72, (1.61, 1.25, 1.39)),
+)
 
 
 def import_asset(filename, name, options=None):
@@ -60,8 +66,9 @@ def mountain_assets():
         assert library.connect_material_property(sample, 'RGB', u.MaterialProperty.MP_EMISSIVE_COLOR)
         library.recompile_material(material)
         assert u.EditorAssetLibrary.save_loaded_asset(material)
-    mesh.set_material(0, material)
-    assert u.EditorAssetLibrary.save_loaded_asset(mesh)
+    if mesh.get_material(0) != material:
+        mesh.set_material(0, material)
+        assert u.EditorAssetLibrary.save_loaded_asset(mesh)
     return mesh, material
 
 
@@ -99,6 +106,24 @@ def install_scene(path, mesh, material):
     ridge.set_actor_rotation(u.Rotator(0, 0, 0), True)
     ridge.set_actor_scale3d(u.Vector(1.02, .97, 1.0))
 
+    for name, position, yaw, scale in RIDGES:
+        label = 'WINTER — ' + name
+        spur = actors.get(label)
+        if not spur:
+            spur = editor.spawn_actor_from_class(u.StaticMeshActor, u.Vector(*position))
+            spur.set_actor_label(label)
+        component = spur.static_mesh_component
+        component.set_mobility(u.ComponentMobility.MOVABLE)
+        component.set_static_mesh(mesh)
+        component.set_material(0, material)
+        component.set_collision_enabled(u.CollisionEnabled.NO_COLLISION)
+        component.set_cast_shadow(False)
+        spur.set_actor_location(u.Vector(*position), False, True)
+        rotation = u.Rotator()
+        rotation.yaw = yaw
+        spur.set_actor_rotation(rotation, True)
+        spur.set_actor_scale3d(u.Vector(*scale))
+
     # The old hill overlaps the supplied terrain in front of the window.
     legacy = next((actor for actor in actors.values() if isinstance(actor, u.StaticMeshActor)
                    and actor.static_mesh_component.static_mesh
@@ -111,7 +136,9 @@ def install_scene(path, mesh, material):
     field.set_actor_location(location, False, True)
 
     dish = actors['ROOM — satellite dish Yarik NEW4']
-    dish.set_actor_location(u.Vector(6700, 5090, -370), False, True)
+    # At the seated eye this places the full reflector inside the right pane
+    # of the long window, to the left of the previous line of sight.
+    dish.set_actor_location(u.Vector(7460, 4135, -370), False, True)
     dish.set_actor_scale3d(u.Vector(13.7, 13.7, 13.7))
     assert u.EditorLoadingAndSavingUtils.save_map(world, path)
     u.log(f'MOUNTAIN PASS saved {path}')

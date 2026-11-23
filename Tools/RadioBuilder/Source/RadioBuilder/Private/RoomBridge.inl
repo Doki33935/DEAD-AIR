@@ -55,7 +55,11 @@ bool Preview(){
  if(Stage==16&&Now>At+.6){Shot(TEXT("room-winter-window.png"));At=Now;Stage=17;return true;}
  if(Stage==17&&Now>At+.4){auto Camera=Survey.Get();Camera->SetActorLocation(FVector(367,393,120));Camera->SetActorRotation((FVector(413,410,98)-Camera->GetActorLocation()).Rotation());Camera->GetCameraComponent()->SetFieldOfView(67);At=Now;Stage=18;return true;}
  if(Stage==18&&Now>At+.6){Shot(TEXT("room-deck-side.png"));At=Now;Stage=19;return true;}
- if(Stage==19&&Now>At+.4){UE_LOG(LogTemp,Display,TEXT("ROOM PREVIEW COMPLETE"));GEditor->RequestEndPlayMap();At=Now;Stage=99;return true;}
+ if(Stage==19&&Now>At+.4){auto Camera=Survey.Get();auto View=CastChecked<USceneComponent>(MenuVerify::Obj(Rig,TEXT("ViewCenter")));Camera->SetActorLocation(View->GetComponentLocation());Camera->SetActorRotation(FRotator(8,43,0));Camera->GetCameraComponent()->SetFieldOfView(85);At=Now;Stage=20;return true;}
+ if(Stage==20&&Now>At+.6){Shot(TEXT("room-work-window.png"));At=Now;Stage=22;return true;}
+ if(Stage==22&&Now>At+.4){Survey->SetActorRotation(FRotator(4,0,0));At=Now;Stage=23;return true;}
+ if(Stage==23&&Now>At+.6){Shot(TEXT("room-left-terrain.png"));At=Now;Stage=24;return true;}
+ if(Stage==24&&Now>At+.4){UE_LOG(LogTemp,Display,TEXT("ROOM PREVIEW COMPLETE"));GEditor->RequestEndPlayMap();At=Now;Stage=99;return true;}
  return true;
 }
 void RecoverTextures(){
