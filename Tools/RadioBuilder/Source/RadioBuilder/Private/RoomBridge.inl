@@ -36,9 +36,7 @@ bool Preview(){
  if(Stage==6&&Now>At+.6){Shot(TEXT("room-survey.png"));At=Now;Stage=7;return true;}
  if(Stage==7&&Now>At+.4){auto Camera=Survey.Get();Camera->SetActorLocation(FVector(495,370,195));Camera->SetActorRotation((FVector(190,165,105)-Camera->GetActorLocation()).Rotation());At=Now;Stage=8;return true;}
  if(Stage==8&&Now>At+.6){Shot(TEXT("room-reverse.png"));At=Now;Stage=9;return true;}
- if(Stage==9&&Now>At+.4){auto Camera=Survey.Get();Camera->SetActorLocation(FVector(140,290,100));Camera->SetActorRotation((FVector(54,382,45)-Camera->GetActorLocation()).Rotation());Camera->GetCameraComponent()->SetFieldOfView(55);
-  // Inspection light is transient PIE-only, never saved in the horror room.
-  auto Inspection=W->SpawnActor<APointLight>();Inspection->GetLightComponent()->SetMobility(EComponentMobility::Movable);CastChecked<UPointLightComponent>(Inspection->GetLightComponent())->SetIntensityUnits(ELightUnits::Candelas);Inspection->SetActorLocation(FVector(95,320,120));Inspection->GetLightComponent()->SetIntensity(.04);Inspection->GetLightComponent()->SetLightColor(FLinearColor::White);
+ if(Stage==9&&Now>At+.4){auto Camera=Survey.Get();Camera->SetActorLocation(FVector(165,156,61));Camera->SetActorRotation((FVector(50,55,12)-Camera->GetActorLocation()).Rotation());Camera->GetCameraComponent()->SetFieldOfView(55);
   At=Now;Stage=10;return true;}
  if(Stage==10&&Now>At+.6){Shot(TEXT("room-box-material-check.png"));At=Now;Stage=11;return true;}
  if(Stage==11&&Now>At+.4){AStaticMeshActor* Dish=nullptr;for(TActorIterator<AStaticMeshActor> I(W);I;++I)if(auto M=I->GetStaticMeshComponent()->GetStaticMesh())if(M->GetFName()==TEXT("SM_WinterDish"))Dish=*I;

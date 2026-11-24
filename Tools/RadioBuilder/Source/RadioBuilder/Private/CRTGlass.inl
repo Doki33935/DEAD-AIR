@@ -9,7 +9,10 @@ UMaterial* BuildMaterial()
  check(ExposureNode && ExposureNode->GetClass()->GetFName() == TEXT("MaterialExpressionEyeAdaptationInverse"));
  auto* Exposure = static_cast<UMaterialExpressionEyeAdaptationInverse*>(ExposureNode);
  auto* Glass = CastChecked<UMaterialExpressionCustom>(Exposure->LightValueInput.Expression);
- if (Glass->Description == TEXT("CRT screen and glass")) return Display;
+ if (Display->BlendMode == BLEND_Masked && Glass->Inputs.ContainsByPredicate([](const FCustomInput& Input)
+ {
+  return Input.InputName == TEXT("Powered");
+ })) return Display;
 
  auto* UV = WinterPass::Expression<UMaterialExpressionTextureCoordinate>(Display);
  auto* Power = WinterPass::Expression<UMaterialExpressionScalarParameter>(Display);

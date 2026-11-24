@@ -280,6 +280,7 @@ bool Preview()
  return true;
 }
 }
+#include "RoomPolish24.inl"
 class FRadioBuilderModule : public IModuleInterface {
 public:
  void StartupModule() override {
@@ -302,6 +303,9 @@ public:
   if(Param(TEXT("WinterPass")))Once([](){WinterPass::Build();});
   if(Param(TEXT("WinterTerminalFinish")))Once([](){WinterTerminalFinish::Build();});
   if(Param(TEXT("CRTGlassFinish")))Once([](){CRTGlass::Build();});
+  if(Param(TEXT("RoomPolish24")))Once([](){RoomPolish24::Build();});
+  if(Param(TEXT("MenuPosterFinish")))Once([](){RoomPolish24::MenuPoster();});
+  if(Param(TEXT("MenuPosterVerify")))Check([](){return RoomPolish24::CheckMenuPoster();});
   if(Param(TEXT("BlueprintReadability")))Once([](){BlueprintReadability::UpdateInteractionHint();DeskControlsFinish::BuildEscapePause();NotebookEraser::UpdateHint();BlueprintReadability::Build();});
   if(Param(TEXT("DishPaintExport")))Once([](){ArtistTexturing::ExportDish();});
   if(Param(TEXT("SnowPreview")))Check([](){return WinterTerminalFinish::Preview();});

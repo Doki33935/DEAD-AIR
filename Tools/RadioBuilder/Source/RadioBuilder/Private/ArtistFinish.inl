@@ -26,14 +26,17 @@ FIntVector Cell(const FVector& A, const FVector& B, const FVector& C)
  return FIntVector(FMath::FloorToInt(Centre.X), FMath::FloorToInt(Centre.Y), FMath::FloorToInt(Centre.Z));
 }
 
-void ApplyUV(UStaticMesh* Mesh, const TCHAR* Name, const FTransform* TableTransform = nullptr)
+void ApplyUV(UStaticMesh* Mesh, const TCHAR* Name, const FTransform* TableTransform = nullptr,
+             const FString& SourcePath = FString())
 {
  auto* MD = Mesh->GetMeshDescription(0);
  check(MD);
  FStaticMeshAttributes Attributes(*MD);
  auto Positions = Attributes.GetVertexPositions();
  auto UV = Attributes.GetVertexInstanceUVs();
- const FString Path = FPaths::ProjectSavedDir() / TEXT("WinterPass/Sources") / (FString(Name) + TEXT("Atlas.tsv"));
+ const FString Path = SourcePath.IsEmpty()
+  ? FPaths::ProjectSavedDir() / TEXT("WinterPass/Sources") / (FString(Name) + TEXT("Atlas.tsv"))
+  : SourcePath;
  TArray<FString> Rows;
  check(FFileHelper::LoadFileToStringArray(Rows, *Path) && !Rows.IsEmpty());
  TArray<FAtlasTriangle> Source;
