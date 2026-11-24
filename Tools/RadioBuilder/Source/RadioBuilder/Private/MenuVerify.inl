@@ -1,7 +1,11 @@
 // Editor-only integration checks. Use a unique SaveGame namespace; never touch player slots.
 #include "Settings/LevelEditorPlaySettings.h"
 #include "Components/ComboBoxString.h"
+#include "Engine/GameViewportClient.h"
+#include "Framework/Application/SlateApplication.h"
 #include "GameFramework/GameUserSettings.h"
+#include "Widgets/SWindow.h"
+#include "Widgets/SViewport.h"
 namespace MenuVerify {
 UObject* Obj(UObject* O,const TCHAR* N){if(!O)return nullptr;auto P=FindFProperty<FObjectProperty>(O->GetClass(),N);checkf(P,TEXT("Verification expected property %s on %s"),N,*O->GetClass()->GetName());return P->GetObjectPropertyValue_InContainer(O);}
 double Num(UObject* O,const TCHAR* N){return FindFProperty<FDoubleProperty>(O->GetClass(),N)->GetPropertyValue_InContainer(O);}
@@ -10,9 +14,27 @@ bool Flag(UObject* O,const TCHAR* N){return FindFProperty<FBoolProperty>(O->GetC
 void Bool(UObject* O,const TCHAR* N,bool V){FindFProperty<FBoolProperty>(O->GetClass(),N)->SetPropertyValue_InContainer(O,V);}
 void String(UObject* O,const TCHAR* N,const FString& V){FindFProperty<FStrProperty>(O->GetClass(),N)->SetPropertyValue_InContainer(O,V);}
 void Run(UObject* O,const TCHAR* N){check(O&&O->FindFunction(N));O->ProcessEvent(O->FindFunction(N),nullptr);}
+void ClickSlate(UWidget* Widget)
+{
+ auto& Slate = FSlateApplication::Get();
+ const auto& Geometry = Widget->GetCachedGeometry();
+ const auto Cursor = Geometry.LocalToAbsolute(Geometry.GetLocalSize() * .5);
+ const auto Window = Slate.FindWidgetWindow(Widget->GetCachedWidget().ToSharedRef());
+ check(Window);
+ const auto PreviousCursor = Slate.GetCursorPos();
+ Slate.SetCursorPos(Cursor);
+ const TSet<FKey> Pressed;
+ Slate.ProcessMouseMoveEvent(FPointerEvent(FSlateApplication::CursorPointerIndex, Cursor, PreviousCursor,
+   Pressed, EKeys::Invalid, 0, FModifierKeysState()));
+ Slate.OnMouseDown(Window->GetNativeWindow(), EMouseButtons::Left, Cursor);
+ Slate.OnMouseUp(EMouseButtons::Left, Cursor);
+}
 bool Tick(){
  static bool Requested=false,PrefixSet=false;static int Stage=0,Checks=0,Failed=0;static double Started=FPlatformTime::Seconds(),At=0;static TWeakObjectPtr<AActor> Previous;
  static FString Prefix=FString::Printf(TEXT("DA_UI_QA_%lld"),FDateTime::Now().GetTicks());
+ static FIntPoint OldResolution, ExpectedResolution;
+ static EWindowMode::Type OldMode;
+ static float OldScale = 100.f;
  auto Expect=[&](bool Good,const TCHAR* Label){++Checks;if(!Good)++Failed;UE_LOG(LogTemp,Display,TEXT("MENU VERIFY %s: %s"),Good?TEXT("PASS"):TEXT("FAIL"),Label);};
  auto Finish=[&](){UE_LOG(LogTemp,Display,TEXT("MENU VERIFY COMPLETE: %d checks, %d failures, namespace=%s"),Checks,Failed,*Prefix);Stage=99;At=FPlatformTime::Seconds();GEditor->RequestEndPlayMap();};
  if(Stage==99){if(!GEditor->PlayWorld&&FPlatformTime::Seconds()>At+2){FPlatformMisc::RequestExit(false);return false;}return true;}
@@ -30,6 +52,7 @@ bool Tick(){
  if(Stage==0){Expect(Widget(TEXT("Modal"))->GetParent()==View->WidgetTree->RootWidget,TEXT("Dialog layer covers the viewport independently of the HUD frame"));}
  auto Select=[&](const TCHAR* Suffix){String(M,TEXT("SelectedKey"),Prefix+Suffix);};
  auto Save=[&](const TCHAR* Suffix){Select(Suffix);Run(M,TEXT("CaptureAndSave"));};
+ auto Start=[&](){Click(TEXT("SettingsBack"));Previous=M;Click(TEXT("MainNew"));Stage=2;};
  double Now=FPlatformTime::Seconds();
  if(Stage==0){
   String(M,TEXT("StoragePrefix"),Prefix);Run(M,TEXT("InitializePreferences"));Run(M,TEXT("RefreshSlots"));
@@ -64,29 +87,68 @@ bool Tick(){
   if (FParse::Param(FCommandLine::Get(), TEXT("TestVideoApply")))
   {
    auto* Settings = UGameUserSettings::GetGameUserSettings();
-   const auto Old = Settings->GetScreenResolution();
-   const auto OldMode = Settings->GetFullscreenMode();
+   OldResolution = Settings->GetScreenResolution();
+   OldMode = Settings->GetFullscreenMode();
+   float Normalized, Min, Max;
+   Settings->GetResolutionScaleInformationEx(Normalized, OldScale, Min, Max);
    const auto Target = Resolution->FindOptionIndex(TEXT("1280×720")) >= 0 ? FString(TEXT("1280×720")) : Resolution->GetSelectedOption();
    Resolution->SetSelectedOption(Target);
    Mode->SetSelectedIndex(1);
-   Click(TEXT("VideoApply"));
+   ClickSlate(Widget(TEXT("VideoApply")));
    FString X, Y;
    check(Target.Split(TEXT("×"), &X, &Y));
-   const FIntPoint Expected(FCString::Atoi(*X), FCString::Atoi(*Y));
-   Expect(Settings->GetFullscreenMode() == EWindowMode::Fullscreen && Settings->GetLastConfirmedScreenResolution() == Expected,
-     TEXT("Video Apply sets fullscreen and confirms the selected resolution"));
-   Mode->SetSelectedIndex(0);
-   Click(TEXT("VideoApply"));
-   Settings->LoadSettings(true);
-   Expect(Settings->GetFullscreenMode() == EWindowMode::Windowed && Settings->GetScreenResolution() == Expected,
-     TEXT("Windowed mode and resolution persist in GameUserSettings"));
-   Settings->SetScreenResolution(Old);
-   Settings->SetFullscreenMode(OldMode);
-   Settings->ApplyResolutionSettings(false);
-   Settings->ConfirmVideoMode();
-   Settings->SaveSettings();
+   ExpectedResolution = {FCString::Atoi(*X), FCString::Atoi(*Y)};
+   At=Now;Stage=120;return true;
   }
-  Click(TEXT("SettingsBack"));Previous=M;Click(TEXT("MainNew"));Stage=2;return true;}
+  Start();return true;}
+ if(Stage==120&&Now>At+.7){
+  auto* Settings = UGameUserSettings::GetGameUserSettings();
+  auto* Client = W->GetGameViewport();
+  auto* Viewport = Client->Viewport;
+  const auto Desktop = Settings->GetDesktopResolution();
+  const auto& Geometry = Client->GetGameViewportWidget()->GetCachedGeometry();
+  const auto SlateSize = Geometry.LocalToAbsolute(Geometry.GetLocalSize()) - Geometry.LocalToAbsolute(FVector2D::ZeroVector);
+  const auto ViewportSize = Viewport->GetSizeXY();
+  UE_LOG(LogTemp, Display, TEXT("MENU VERIFY fullscreen viewport %s, desktop %s, mode %d, saved %s"),
+    *Viewport->GetSizeXY().ToString(), *Desktop.ToString(), int32(Viewport->GetWindowMode()),
+    *Settings->GetLastConfirmedScreenResolution().ToString());
+  // PIE retains editor chrome. The scene viewport and Slate must agree inside that window.
+  Expect(Viewport->GetWindowMode()==EWindowMode::WindowedFullscreen && SlateSize.Equals(FVector2D(ViewportSize.X,ViewportSize.Y),2.)
+       && Settings->GetLastConfirmedScreenResolution()==ExpectedResolution,
+    TEXT("Pointer click applies borderless fullscreen with matching Slate and viewport pixels"));
+  float Normalized, Scale, Min, Max;
+  Settings->GetResolutionScaleInformationEx(Normalized, Scale, Min, Max);
+  const float Target = 100.f * FMath::Min(float(ExpectedResolution.X)/Desktop.X,float(ExpectedResolution.Y)/Desktop.Y);
+  Expect(FMath::IsNearlyEqual(Scale,FMath::Clamp(Target,Min,Max),.2f),TEXT("Fullscreen applies the corresponding 3D resolution scale"));
+  ClickSlate(Widget(TEXT("SettingsBack")));
+  Expect(Page()==0,TEXT("Slate click at the visible Back button lands after fullscreen resize"));
+  At=Now;Stage=121;return true;
+ }
+ if(Stage==121&&Now>At+.4){
+  ClickSlate(Widget(TEXT("MainSettings")));
+  Expect(Page()==3,TEXT("Slate click at the visible Settings button lands in fullscreen"));
+  At=Now;Stage=122;return true;
+ }
+ if(Stage==122&&Now>At+.4){
+  CastChecked<UComboBoxString>(Widget(TEXT("VideoMode")))->SetSelectedIndex(0);
+  ClickSlate(Widget(TEXT("VideoApply")));
+  At=Now;Stage=123;return true;
+ }
+ if(Stage==123&&Now>At+.6){
+  auto* Settings = UGameUserSettings::GetGameUserSettings();
+  Settings->LoadSettings(true);
+  Expect(Settings->GetFullscreenMode()==EWindowMode::Windowed && Settings->GetScreenResolution()==ExpectedResolution,
+    TEXT("Windowed mode and resolution persist in GameUserSettings"));
+  ClickSlate(Widget(TEXT("SettingsBack")));
+  Expect(Page()==0,TEXT("Slate click lands again after returning to windowed mode"));
+  Settings->SetScreenResolution(OldResolution);
+  Settings->SetFullscreenMode(OldMode);
+  Settings->SetResolutionScaleValueEx(OldScale);
+  Settings->ApplySettings(false);
+  Settings->ConfirmVideoMode();
+  Settings->SaveSettings();
+  Previous=M;Click(TEXT("MainNew"));Stage=2;return true;
+ }
  if(Stage==2&&Previous.Get()!=M&&Flag(M,TEXT("InGame"))){
   AActor* DeckActor=nullptr;for(TActorIterator<AActor> It(W);It;++It)if(It->GetClass()->GetName()==TEXT("BP_TapeDeckIntegrated_C"))DeckActor=*It;Expect(W->GetMapName().Contains(TEXT("StationIntegrationMap"))&&DeckActor,TEXT("New game opens shared workstation with deck"));if(DeckActor){Run(DeckActor,TEXT("InsertTape"));Number(DeckActor,TEXT("PositionSeconds"),5.2);Run(DeckActor,TEXT("DeckFastForward"));}
   auto R=Obj(M,TEXT("Radio"));Expect(R&&!UGameplayStatics::IsGamePaused(W),TEXT("New game reaches playable radio"));Expect(Flag(M,TEXT("AutoAvailable")),TEXT("New game creates valid autosave"));Expect(FMath::IsNearlyEqual(Num(Obj(M,TEXT("Prefs")),TEXT("MasterVolume")),.37,.001),TEXT("Preferences survive level transition"));
@@ -102,7 +164,18 @@ bool Tick(){
   Bool(M,TEXT("Busy"),true);Select(TEXT("_Manual_2"));Run(M,TEXT("RequestLoad"));Expect(FMath::IsNearlyEqual(Num(R,TEXT("FineFrequencyKHz")),153460,.001),TEXT("Repeated load blocked while busy"));Bool(M,TEXT("Busy"),false);
   Click(TEXT("SlotsBack"));Click(TEXT("PauseMain"));Expect(Modal(),TEXT("Return to main requires confirmation"));Click(TEXT("Cancel"));Expect(Page()==1&&!Modal(),TEXT("Cancel return keeps paused session"));Save(TEXT("_Manual_3"));Run(M,TEXT("OpenSave"));Shot(TEXT("menu-save.png"));At=Now;Stage=21;return true;
  }
- if(Stage==21&&Now>At+1){Click(TEXT("SlotsBack"));Click(TEXT("PauseMain"));Shot(TEXT("menu-confirm.png"));At=Now;Stage=22;return true;}
+ if(Stage==21&&Now>At+1){
+  for(int32 I=1;I<=3;++I){
+   const FString Name=FString::Printf(TEXT("Slot%d"),I);
+   auto* Caption=CastChecked<UTextBlock>(Widget(*(Name+TEXT("_Text"))));
+   const auto& TextGeo=Caption->GetCachedGeometry();
+   const auto& ButtonGeo=Widget(*Name)->GetCachedGeometry();
+   const auto Begin=ButtonGeo.AbsoluteToLocal(TextGeo.LocalToAbsolute(FVector2D::ZeroVector));
+   const auto End=ButtonGeo.AbsoluteToLocal(TextGeo.LocalToAbsolute(Caption->GetDesiredSize()));
+   const auto Size=ButtonGeo.GetLocalSize();
+   Expect(Begin.X>=-.5 && Begin.Y>=-.5 && End.X<=Size.X+.5 && End.Y<=Size.Y+.5, TEXT("Occupied slot caption fits within its own button"));
+  }
+  Click(TEXT("SlotsBack"));Click(TEXT("PauseMain"));Shot(TEXT("menu-confirm.png"));At=Now;Stage=22;return true;}
  if(Stage==22&&Now>At+1){
   const auto& Screen=Widget(TEXT("MenuViewport"))->GetCachedGeometry();
   const auto& Strip=Widget(TEXT("ModalStrip"))->GetCachedGeometry();

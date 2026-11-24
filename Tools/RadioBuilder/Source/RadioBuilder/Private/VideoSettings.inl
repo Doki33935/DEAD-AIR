@@ -32,6 +32,41 @@ UEdGraphPin* ResolutionText(UEdGraph* G, UEdGraphPin* Point)
  return Join(G, Join(G, Pin(X, TEXT("ReturnValue")), nullptr, TEXT("×")), Pin(Y, TEXT("ReturnValue")));
 }
 
+UEdGraphPin* AsDouble(UEdGraph* G, UEdGraphPin* Int)
+{
+ auto* Convert = Call(G, UKismetMathLibrary::StaticClass(), TEXT("Conv_IntToDouble"));
+ Link(Int, Pin(Convert, TEXT("InInt")));
+ return Pin(Convert, TEXT("ReturnValue"));
+}
+
+void FitSlotLabels(UWidgetBlueprint* Menu)
+{
+ auto* Tree = Menu->WidgetTree.Get();
+ for (int32 Index = 1; Index <= 3; ++Index)
+ {
+  const FString Name = FString::Printf(TEXT("Slot%d"), Index);
+  auto* Button = CastChecked<UButton>(Tree->FindWidget(*Name));
+  auto* Caption = CastChecked<UTextBlock>(Tree->FindWidget(*(Name + TEXT("_Text"))));
+  Caption->SetAutoWrapText(false);
+  FindFProperty<FFloatProperty>(Caption->GetClass(), TEXT("WrapTextAt"))->SetPropertyValue_InContainer(Caption, 0.f);
+  Button->SetClipping(EWidgetClipping::ClipToBoundsAlways);
+  if (Cast<UScaleBox>(Caption->GetParent())) continue;
+  Caption->RemoveFromParent();
+  auto* Fit = Tree->ConstructWidget<UScaleBox>(UScaleBox::StaticClass(), *(Name + TEXT("_TextFit")));
+  Fit->SetStretch(EStretch::ScaleToFit);
+  Fit->SetStretchDirection(EStretchDirection::DownOnly);
+  Fit->SetVisibility(ESlateVisibility::HitTestInvisible);
+  Fit->SetContent(Caption);
+  auto* FitSlot = CastChecked<UScaleBoxSlot>(Caption->Slot);
+  FitSlot->SetHorizontalAlignment(HAlign_Left);
+  FitSlot->SetVerticalAlignment(VAlign_Center);
+  auto* Padding = CastChecked<UButtonSlot>(Button->AddChild(Fit));
+  Padding->SetPadding(FMargin(18.f, 8.f));
+  Padding->SetHorizontalAlignment(HAlign_Fill);
+  Padding->SetVerticalAlignment(VAlign_Fill);
+ }
+}
+
 void AddResolution(UEdGraph* G, UEdGraphPin*& Exec, UEdGraphPin* Option)
 {
  auto* Choices = V(G, TEXT("VideoResolution"));
@@ -106,6 +141,17 @@ void AddWidgets(UWidgetBlueprint* Menu)
   Button->AddChild(TextBlock);
   Place(Button, {1160, 765}, {490, 72});
  }
+ if (!Tree->FindWidget(TEXT("VideoFullscreenHint")))
+ {
+  auto* Hint = Tree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("VideoFullscreenHint"));
+  auto Font = Template->Font;
+  Font.Size = 24;
+  Hint->SetFont(Font);
+  Hint->SetColorAndOpacity(Template->ColorAndOpacity);
+  Hint->SetText(FText::FromString(TEXT("В полном экране меняется разрешение 3D")));
+  Place(Hint, {880, 852}, {830, 44});
+ }
+ FitSlotLabels(Menu);
  Tree->ForEachWidget([](UWidget* Widget)
  {
   if (auto* Caption = Cast<UTextBlock>(Widget))
@@ -120,7 +166,7 @@ void Build()
  auto* Menu = LoadObject<UWidgetBlueprint>(nullptr, TEXT("/Game/UI/WBP_StationMenu"));
  auto* Manager = LoadObject<UBlueprint>(nullptr, TEXT("/Game/UI/BP_MenuManager"));
  AddWidgets(Menu);
- Declare(Menu, {TEXT("SyncVideoSettings"), TEXT("ApplyVideoSettings")});
+ Declare(Menu, {TEXT("SyncVideoSettings"), TEXT("ApplyVideoSettings"), TEXT("MigrateExclusiveFullscreen")});
 
  const auto SettingsClass = UGameUserSettings::StaticClass();
  const auto ComboClass = UComboBoxString::StaticClass();
@@ -175,22 +221,45 @@ void Build()
  {
   auto* Path = Pin(BranchMode, Fullscreen ? TEXT("then") : TEXT("else"));
   auto* WindowMode = Flow(G, Path, SettingsClass, TEXT("SetFullscreenMode"), Settings);
-  Def(WindowMode, TEXT("InFullscreenMode"), Fullscreen ? TEXT("Fullscreen") : TEXT("Windowed"));
+  Def(WindowMode, TEXT("InFullscreenMode"), Fullscreen ? TEXT("WindowedFullscreen") : TEXT("Windowed"));
   auto* SetResolution = Flow(G, Path, SettingsClass, TEXT("SetScreenResolution"), Settings);
   auto* Resolution = Pin(SetResolution, TEXT("Resolution"));
   Schema->SplitPin(Resolution, false);
   check(Resolution->SubPins.Num() == 2);
+  TArray<UEdGraphPin*> Pixels;
   for (int32 Axis = 0; Axis < 2; ++Axis)
   {
    auto* Convert = Call(G, UKismetStringLibrary::StaticClass(), TEXT("Conv_StringToInt"));
    Link(Pin(Split, Axis == 0 ? TEXT("LeftS") : TEXT("RightS")), Pin(Convert, TEXT("InString")));
-   Link(Pin(Convert, TEXT("ReturnValue")), Resolution->SubPins[Axis]);
+   Pixels.Add(Pin(Convert, TEXT("ReturnValue")));
+   Link(Pixels.Last(), Resolution->SubPins[Axis]);
   }
-  auto* Apply = Flow(G, Path, SettingsClass, TEXT("ApplyResolutionSettings"), Settings);
+  auto* Scale = Flow(G, Path, SettingsClass, TEXT("SetResolutionScaleValueEx"), Settings);
+  if (Fullscreen)
+  {
+   // The window, pointer and UMG use desktop pixels. Only the 3D scene scales.
+   auto* DesktopSize = GetValue(G, SettingsClass, TEXT("GetDesktopResolution"), Settings);
+   Schema->SplitPin(DesktopSize, false);
+   check(DesktopSize->SubPins.Num() == 2);
+   auto* FitWidth = Op(G, TEXT("Divide_DoubleDouble"), AsDouble(G, Pixels[0]), AsDouble(G, DesktopSize->SubPins[0]));
+   auto* FitHeight = Op(G, TEXT("Divide_DoubleDouble"), AsDouble(G, Pixels[1]), AsDouble(G, DesktopSize->SubPins[1]));
+   auto* Percent = Op(G, TEXT("Multiply_DoubleDouble"), Op(G, TEXT("FMin"), FitWidth, FitHeight), nullptr, TEXT("100"));
+   Link(Clamp(G, Percent, TEXT("25"), TEXT("100")), Pin(Scale, TEXT("NewScaleValue")));
+  }
+  else Def(Scale, TEXT("NewScaleValue"), TEXT("100"));
+  auto* Apply = Flow(G, Path, SettingsClass, TEXT("ApplySettings"), Settings);
   Def(Apply, TEXT("bCheckForCommandLineOverrides"), TEXT("false"));
   Flow(G, Path, SettingsClass, TEXT("ConfirmVideoMode"), Settings);
   Flow(G, Path, SettingsClass, TEXT("SaveSettings"), Settings);
  }
+
+ G = Reset(Menu, TEXT("MigrateExclusiveFullscreen"), Exec);
+ Settings = Pin(Flow(G, Exec, SettingsClass, TEXT("GetGameUserSettings")), TEXT("ReturnValue"));
+ Exec = Pin(Branch(G, Exec, Valid(G, Settings)), TEXT("then"));
+ Mode = GetValue(G, SettingsClass, TEXT("GetFullscreenMode"), Settings);
+ Exec = Pin(Branch(G, Exec, Op(G, TEXT("EqualEqual_ByteByte"), Mode, nullptr, TEXT("0"))), TEXT("then"));
+ Invoke(Menu, G, Exec, TEXT("SyncVideoSettings"));
+ Invoke(Menu, G, Exec, TEXT("ApplyVideoSettings"));
 
  auto* EventGraph = Events(Menu);
  auto* Bound = EventGraph->Nodes.FindByPredicate([](const UEdGraphNode* N)
@@ -221,6 +290,25 @@ void Build()
   Start->BreakAllPinLinks();
   Exec = Start;
   Flow(G, Exec, Menu->GeneratedClass, TEXT("SyncVideoSettings"), V(G, TEXT("View")));
+  for (auto* Next : Linked) Link(Exec, Next);
+ }
+ G = Graph(Manager, TEXT("InitializeUI"));
+ check(G);
+ UK2Node_CallFunction* AddToViewport = nullptr;
+ bool HasMigration = false;
+ for (UEdGraphNode* N : G->Nodes)
+  if (auto* Function = Cast<UK2Node_CallFunction>(N))
+  {
+   if (Function->GetFunctionName() == TEXT("AddToViewport")) AddToViewport = Function;
+   HasMigration |= Function->GetFunctionName() == TEXT("MigrateExclusiveFullscreen");
+  }
+ if (!HasMigration)
+ {
+  check(AddToViewport);
+  Exec = Pin(AddToViewport, TEXT("then"));
+  const auto Linked = Exec->LinkedTo;
+  Exec->BreakAllPinLinks();
+  Flow(G, Exec, Menu->GeneratedClass, TEXT("MigrateExclusiveFullscreen"), V(G, TEXT("View")));
   for (auto* Next : Linked) Link(Exec, Next);
  }
  for (auto* BP : {static_cast<UBlueprint*>(Menu), Manager})
