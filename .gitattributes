@@ -32,6 +32,7 @@ Tools/StationIntegration/SourceArt/KeyboardTevy/*.tsv filter=lfs diff=lfs merge=
 
 # Shared Blueprint interaction controller, interface and HUD.
 nto_dead_air/Content/Interaction/** filter=lfs diff=lfs merge=lfs -text
+nto_dead_air/Content/Bed_mechanic/** filter=lfs diff=lfs merge=lfs -text
 
 # Integrated Slava computer/notebook and artist UI; no binary history migration.
 nto_dead_air/Content/Computer/** filter=lfs diff=lfs merge=lfs -text
