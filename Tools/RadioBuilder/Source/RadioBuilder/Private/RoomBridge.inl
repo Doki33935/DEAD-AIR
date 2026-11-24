@@ -57,7 +57,14 @@ bool Preview(){
  if(Stage==20&&Now>At+.6){Shot(TEXT("room-work-window.png"));At=Now;Stage=22;return true;}
  if(Stage==22&&Now>At+.4){Survey->SetActorRotation(FRotator(4,0,0));At=Now;Stage=23;return true;}
  if(Stage==23&&Now>At+.6){Shot(TEXT("room-left-terrain.png"));At=Now;Stage=24;return true;}
+ if(Stage==24&&Now>At+.4&&FParse::Param(FCommandLine::Get(),TEXT("FogMotionPreview"))){
+  for(TActorIterator<AStaticMeshActor> It(W);It;++It)if(It->GetActorLabel()==TEXT("WINTER — flurries outside both windows"))It->SetActorHiddenInGame(true);
+  Survey->SetActorRotation(FRotator(0,32,0));At=Now;Stage=25;return true;
+ }
  if(Stage==24&&Now>At+.4){UE_LOG(LogTemp,Display,TEXT("ROOM PREVIEW COMPLETE"));GEditor->RequestEndPlayMap();At=Now;Stage=99;return true;}
+ if(Stage==25&&Now>At+.7){Shot(TEXT("fog-motion-a.png"));At=Now;Stage=26;return true;}
+ if(Stage==26&&Now>At+5){Shot(TEXT("fog-motion-b.png"));At=Now;Stage=27;return true;}
+ if(Stage==27&&Now>At+.35){UE_LOG(LogTemp,Display,TEXT("ROOM PREVIEW COMPLETE"));GEditor->RequestEndPlayMap();At=Now;Stage=99;return true;}
  return true;
 }
 void RecoverTextures(){

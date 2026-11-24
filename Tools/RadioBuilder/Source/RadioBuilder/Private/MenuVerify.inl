@@ -1,5 +1,7 @@
 // Editor-only integration checks. Use a unique SaveGame namespace; never touch player slots.
 #include "Settings/LevelEditorPlaySettings.h"
+#include "Components/ComboBoxString.h"
+#include "GameFramework/GameUserSettings.h"
 namespace MenuVerify {
 UObject* Obj(UObject* O,const TCHAR* N){if(!O)return nullptr;auto P=FindFProperty<FObjectProperty>(O->GetClass(),N);checkf(P,TEXT("Verification expected property %s on %s"),N,*O->GetClass()->GetName());return P->GetObjectPropertyValue_InContainer(O);}
 double Num(UObject* O,const TCHAR* N){return FindFProperty<FDoubleProperty>(O->GetClass(),N)->GetPropertyValue_InContainer(O);}
@@ -55,6 +57,35 @@ bool Tick(){
  if(Stage==12&&Now>At+1){
   auto CenterY=[&](const TCHAR* Name){const auto& Geo=Widget(Name)->GetCachedGeometry();return Geo.LocalToAbsolute(Geo.GetLocalSize()*.5).Y;};
   Expect(FMath::IsNearlyEqual(CenterY(TEXT("SubtitlesCheck")),CenterY(TEXT("SubtitleOption")),1.),TEXT("The subtitle checkbox and label share the same vertical center"));
+  auto* Mode = CastChecked<UComboBoxString>(Widget(TEXT("VideoMode")));
+  auto* Resolution = CastChecked<UComboBoxString>(Widget(TEXT("VideoResolution")));
+  Expect(Mode->GetOptionCount() == 2 && Mode->GetSelectedIndex() >= 0 && Resolution->GetOptionCount() >= 1 && Resolution->GetSelectedIndex() >= 0,
+    TEXT("Video menu shows the current mode and supported resolutions"));
+  if (FParse::Param(FCommandLine::Get(), TEXT("TestVideoApply")))
+  {
+   auto* Settings = UGameUserSettings::GetGameUserSettings();
+   const auto Old = Settings->GetScreenResolution();
+   const auto OldMode = Settings->GetFullscreenMode();
+   const auto Target = Resolution->FindOptionIndex(TEXT("1280×720")) >= 0 ? FString(TEXT("1280×720")) : Resolution->GetSelectedOption();
+   Resolution->SetSelectedOption(Target);
+   Mode->SetSelectedIndex(1);
+   Click(TEXT("VideoApply"));
+   FString X, Y;
+   check(Target.Split(TEXT("×"), &X, &Y));
+   const FIntPoint Expected(FCString::Atoi(*X), FCString::Atoi(*Y));
+   Expect(Settings->GetFullscreenMode() == EWindowMode::Fullscreen && Settings->GetLastConfirmedScreenResolution() == Expected,
+     TEXT("Video Apply sets fullscreen and confirms the selected resolution"));
+   Mode->SetSelectedIndex(0);
+   Click(TEXT("VideoApply"));
+   Settings->LoadSettings(true);
+   Expect(Settings->GetFullscreenMode() == EWindowMode::Windowed && Settings->GetScreenResolution() == Expected,
+     TEXT("Windowed mode and resolution persist in GameUserSettings"));
+   Settings->SetScreenResolution(Old);
+   Settings->SetFullscreenMode(OldMode);
+   Settings->ApplyResolutionSettings(false);
+   Settings->ConfirmVideoMode();
+   Settings->SaveSettings();
+  }
   Click(TEXT("SettingsBack"));Previous=M;Click(TEXT("MainNew"));Stage=2;return true;}
  if(Stage==2&&Previous.Get()!=M&&Flag(M,TEXT("InGame"))){
   AActor* DeckActor=nullptr;for(TActorIterator<AActor> It(W);It;++It)if(It->GetClass()->GetName()==TEXT("BP_TapeDeckIntegrated_C"))DeckActor=*It;Expect(W->GetMapName().Contains(TEXT("StationIntegrationMap"))&&DeckActor,TEXT("New game opens shared workstation with deck"));if(DeckActor){Run(DeckActor,TEXT("InsertTape"));Number(DeckActor,TEXT("PositionSeconds"),5.2);Run(DeckActor,TEXT("DeckFastForward"));}

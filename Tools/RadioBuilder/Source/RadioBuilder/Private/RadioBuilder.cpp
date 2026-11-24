@@ -281,6 +281,8 @@ bool Preview()
 }
 }
 #include "RoomPolish24.inl"
+#include "NightRoom.inl"
+#include "VideoSettings.inl"
 class FRadioBuilderModule : public IModuleInterface {
 public:
  void StartupModule() override {
@@ -304,6 +306,8 @@ public:
   if(Param(TEXT("WinterTerminalFinish")))Once([](){WinterTerminalFinish::Build();});
   if(Param(TEXT("CRTGlassFinish")))Once([](){CRTGlass::Build();});
   if(Param(TEXT("RoomPolish24")))Once([](){RoomPolish24::Build();});
+  if(Param(TEXT("NightRoom")))Once([](){NightRoom::Build();});
+  if(Param(TEXT("VideoSettings")))Once([](){VideoSettings::Build();});
   if(Param(TEXT("RepairInstrumentInput")))Once([](){RoomPolish24::InputCapture();RoomPolish24::FitRadioHitboxes();});
   if(Param(TEXT("MenuPosterFinish")))Once([](){RoomPolish24::MenuPoster();});
   if(Param(TEXT("MenuPosterVerify")))Check([](){return RoomPolish24::CheckMenuPoster();});
