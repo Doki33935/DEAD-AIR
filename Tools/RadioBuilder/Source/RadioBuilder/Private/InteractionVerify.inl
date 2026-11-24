@@ -4,6 +4,7 @@
 #include "Framework/Commands/InputBindingManager.h"
 #include "Framework/Commands/UICommandInfo.h"
 #include "SceneView.h"
+#include "Slate/SceneViewport.h"
 #include "Widgets/SViewport.h"
 
 namespace InteractionVerify {
@@ -23,6 +24,26 @@ void PressEscape(UWorld* World){
  auto* Viewport=World->GetGameViewport();check(Viewport&&Viewport->Viewport);
  Viewport->InputKey(FInputKeyEventArgs(Viewport->Viewport,0,EKeys::Escape,IE_Pressed));
  Viewport->InputKey(FInputKeyEventArgs(Viewport->Viewport,0,EKeys::Escape,IE_Released));
+}
+void ViewportButton(UWorld* World, FKey Button, bool Pressed, FVector2D Pixel = FVector2D(-1, -1))
+{
+ auto* Client = World->GetGameViewport();
+ auto* Viewport = Client ? Client->GetGameViewport() : nullptr;
+ check(Viewport && Client->GetGameViewportWidget());
+ const auto& Geometry = Client->GetGameViewportWidget()->GetCachedGeometry();
+ if (Pixel.X < 0) Pixel = Geometry.GetLocalSize() * .5;
+ else
+ {
+  const auto Size = Viewport->GetSizeXY();
+  Pixel = Pixel * Geometry.GetLocalSize() / FVector2D(Size.X, Size.Y);
+ }
+ const auto Screen = Geometry.LocalToAbsolute(Pixel);
+ FSlateApplication::Get().SetCursorPos(Screen);
+ TSet<FKey> Down;
+ if (Pressed) Down.Add(Button);
+ const FPointerEvent Mouse(0, Screen, Screen, Down, Button, 0, FModifierKeysState());
+ if (Pressed) Viewport->OnMouseButtonDown(Geometry, Mouse);
+ else Viewport->OnMouseButtonUp(Geometry, Mouse);
 }
 bool PauseRowsFit(UUserWidget* Menu){
  auto* Panel=Menu->GetWidgetFromName(TEXT("Panel_1"));
@@ -51,7 +72,7 @@ bool PauseRowsFit(UUserWidget* Menu){
 bool Tick(){
  static int Stage=0,Checks=0,Failed=0;static bool Requested=false,Prefixed=false;static double At=0,Started=FPlatformTime::Seconds();static FString Prefix=FString::Printf(TEXT("DA_INTERACT_QA_%lld"),FDateTime::Now().GetTicks());
  static FVector2D PauseCursor, CursorTarget;
- auto Now=FPlatformTime::Seconds();auto Expect=[&](bool Good,const TCHAR* Label){Checks++;if(!Good)Failed++;UE_LOG(LogTemp,Display,TEXT("INTERACTION VERIFY %s: %s"),Good?TEXT("PASS"):TEXT("FAIL"),Label);};auto Finish=[&](){UE_LOG(LogTemp,Display,TEXT("INTERACTION VERIFY COMPLETE: %d checks, %d failures"),Checks,Failed);Stage=99;At=Now;GEditor->RequestEndPlayMap();};
+ auto Now=FPlatformTime::Seconds();auto Expect=[&](bool Good,const TCHAR* Label){Checks++;if(!Good)Failed++;UE_LOG(LogTemp,Display,TEXT("INTERACTION VERIFY %s: %s"),Good?TEXT("PASS"):TEXT("FAIL"),Label);};auto Finish=[&](){FSlateApplication::Get().UsePlatformCursorForCursorUser(true);UE_LOG(LogTemp,Display,TEXT("INTERACTION VERIFY COMPLETE: %d checks, %d failures"),Checks,Failed);Stage=99;At=Now;GEditor->RequestEndPlayMap();};
  if(Stage==99){if(!GEditor->PlayWorld&&Now>At+2){FPlatformMisc::RequestExit(false);return false;}return true;}if(Now-Started>100){Expect(false,TEXT("Runtime timeout"));Finish();return true;}
  if(!Requested){GetMutableDefault<UEditorPerformanceSettings>()->bThrottleCPUWhenNotForeground=false;FRequestPlaySessionParams P;P.GlobalMapOverride=TEXT("/Game/UI/MainMenuMap");auto Settings=DuplicateObject<ULevelEditorPlaySettings>(GetDefault<ULevelEditorPlaySettings>(),GetTransientPackage());Settings->AddToRoot();const bool Wide=FParse::Param(FCommandLine::Get(),TEXT("WideMenuCheck"));Settings->NewWindowWidth=Wide?1440:1280;Settings->NewWindowHeight=Wide?608:720;P.EditorPlaySettings=Settings;GEditor->RequestPlaySession(P);Requested=true;return true;}
  auto W=GEditor->PlayWorld;if(!W)return true;if(!Prefixed&&W->GetGameInstance()){String(W->GetGameInstance(),TEXT("StoragePrefix"),Prefix);Prefixed=true;}
@@ -75,13 +96,13 @@ bool Tick(){
   PC->PlayerCameraManager->UpdateCamera(.016f);
   InteractionAccess::Gaze(PC);
   Expect(!Obj(PC,TEXT("HoveredInstrument")),TEXT("Held-button test starts with empty space under the gaze"));
-  PC->InputKey(FInputKeyParams(EKeys::LeftMouseButton,IE_Pressed,1,false));
+  ViewportButton(W, EKeys::LeftMouseButton, true);
   At=Now;Stage=101;return true;
  }
  if(Stage==101&&Now>At+.7){
   Expect(PC->IsInputKeyDown(EKeys::LeftMouseButton)&&Mode()==0&&!Obj(PC,TEXT("ActiveInstrument"))&&!UGameplayStatics::IsGamePaused(W),
          TEXT("Holding LMB on empty space leaves gameplay running and keeps the overview"));
-  PC->InputKey(FInputKeyParams(EKeys::LeftMouseButton,IE_Released,0,false));
+  ViewportButton(W, EKeys::LeftMouseButton, false);
   // Freeze only the overview motion for deterministic trace/input assertions; camera timers still run.
   Rig->SetActorTickEnabled(false);auto View=CastChecked<UChildActorComponent>(Obj(Rig,TEXT("ViewCenter")));auto Body=CastChecked<UStaticMeshComponent>(Obj(RadioActor,TEXT("Radio_Body")));View->SetWorldRotation((Body->Bounds.Origin-View->GetComponentLocation()).Rotation());PC->PlayerCameraManager->UpdateCamera(.016f);InteractionAccess::Gaze(PC);Expect(Obj(PC,TEXT("HoveredInstrument"))==RadioActor,TEXT("Real controller gaze trace selects the radio interface"));
   Expect(FindFProperty<FTextProperty>(PC->GetClass(),TEXT("InstrumentHint"))->GetPropertyValue_InContainer(PC).ToString()==TEXT("ЛКМ - Приблизить"),TEXT("The proximity prompt uses an ASCII hyphen and the requested wording"));
@@ -90,10 +111,64 @@ bool Tick(){
   Expect(Body->bRenderCustomDepth&&Body->CustomDepthStencilValue==42&&!CastChecked<UPrimitiveComponent>(Obj(DeckActor,TEXT("Base_dec")))->bRenderCustomDepth,TEXT("Only the hovered instrument writes the outline stencil"));
   PresentationPhoto(TEXT("radio-hover.png"));At=Now;Stage=11;return true;
  }
- if(Stage==11&&Now>At+.3){PC->InputKey(FInputKeyParams(EKeys::LeftMouseButton,IE_Pressed,1,false));At=Now;Stage=2;return true;}
- if(Stage==2&&Now>At+.2){PC->InputKey(FInputKeyParams(EKeys::LeftMouseButton,IE_Released,0,false));Expect(Obj(PC,TEXT("ActiveInstrument"))==RadioActor&&Mode()==1,TEXT("LMB input dispatches gaze selection through the production controller"));Expect(!Flag(RadioActor,TEXT("Powered")),TEXT("The focus click does not also press the power button"));Expect(!InteractionAccess::FocusActor(PC,DeckActor),TEXT("A second focus request is blocked during the blend"));Expect(!CastChecked<UPrimitiveComponent>(Obj(RadioActor,TEXT("Radio_Body")))->bRenderCustomDepth&&FillsViewport(PC),TEXT("Focus transition clears hover and fills the viewport"));At=Now;Stage=3;return true;}
- if(Stage==3&&Now>At+.6){Expect(PC->bShowMouseCursor&&!Flag(DeckActor,TEXT("ControlsEnabled")),TEXT("Radio focus shows cursor and keeps other instrument disabled"));Expect(UGameplayStatics::GetViewportMouseCaptureMode(W)==EMouseCaptureMode::NoCapture,TEXT("Focused instruments do not recapture the pointer on LMB"));Expect(!InteractionAccess::FocusActor(PC,RadioActor),TEXT("Repeated focus on the active instrument is rejected"));bool Enabled=true;for(auto Name:{TEXT("Click_Frequency"),TEXT("Click_Gain"),TEXT("Click_Volume"),TEXT("Click_Power")})Enabled&=CastChecked<UPrimitiveComponent>(Obj(RadioActor,Name))->GetCollisionEnabled()==ECollisionEnabled::QueryOnly;Expect(Enabled,TEXT("Radio owns and enables its own four controls"));Expect(PC->GetViewTarget()==CastChecked<UChildActorComponent>(Obj(RadioActor,TEXT("InteractionView")))->GetChildActor(),TEXT("Camera uses the instrument-owned focus anchor"));PC->InputKey(FInputKeyParams(EKeys::RightMouseButton,IE_Pressed,1,false));At=Now;Stage=4;return true;}
- if(Stage==4&&Now>At+.7){PC->InputKey(FInputKeyParams(EKeys::RightMouseButton,IE_Released,0,false));Expect(Mode()==0&&!PC->bShowMouseCursor&&!Obj(PC,TEXT("ActiveInstrument")),TEXT("RMB input returns to desk, clears active target and hides cursor"));Expect(InteractionAccess::FocusActor(PC,DeckActor),TEXT("The same API focuses the cassette deck"));At=Now;Stage=5;return true;}
+ if(Stage==11&&Now>At+.3){ViewportButton(W,EKeys::LeftMouseButton,true);At=Now;Stage=2;return true;}
+ if(Stage==2&&Now>At+.2){ViewportButton(W,EKeys::LeftMouseButton,false);Expect(Obj(PC,TEXT("ActiveInstrument"))==RadioActor&&Mode()==1,TEXT("LMB input dispatches gaze selection through the production viewport"));Expect(!Flag(RadioActor,TEXT("Powered")),TEXT("The focus click does not also press the power button"));Expect(!InteractionAccess::FocusActor(PC,DeckActor),TEXT("A second focus request is blocked during the blend"));Expect(!CastChecked<UPrimitiveComponent>(Obj(RadioActor,TEXT("Radio_Body")))->bRenderCustomDepth&&FillsViewport(PC),TEXT("Focus transition clears hover and fills the viewport"));At=Now;Stage=3;return true;}
+ if(Stage==3&&Now>At+.6){
+  Expect(PC->bShowMouseCursor&&!Flag(DeckActor,TEXT("ControlsEnabled")),TEXT("Radio focus shows cursor and keeps other instrument disabled"));
+  Expect(!InteractionAccess::FocusActor(PC,RadioActor),TEXT("Repeated focus on the active instrument is rejected"));
+  Expect(PC->GetViewTarget()==CastChecked<UChildActorComponent>(Obj(RadioActor,TEXT("InteractionView")))->GetChildActor(),TEXT("Camera uses the instrument-owned focus anchor"));
+  int32 Control = 0;
+  for (const TCHAR* Suffix : {TEXT("Power"), TEXT("Frequency"), TEXT("Gain"), TEXT("Volume")})
+  {
+   auto* Hitbox = CastChecked<UBoxComponent>(Obj(RadioActor, *(FString(TEXT("Click_")) + Suffix)));
+   auto* Mesh = CastChecked<UStaticMeshComponent>(Obj(RadioActor, *(FString(TEXT("Radio_")) + Suffix)));
+   const auto Bounds = Mesh->GetStaticMesh()->GetBoundingBox();
+   const auto Transform = Mesh->GetComponentTransform();
+   const auto Center = FVector(Bounds.GetCenter().X, Bounds.GetCenter().Y, Bounds.Max.Z);
+   const auto Radius = Bounds.GetExtent();
+   const auto WorldRadius = Radius * Mesh->GetComponentScale().GetAbs();
+   Expect(Hitbox->GetCollisionEnabled() == ECollisionEnabled::QueryOnly
+       && Hitbox->GetScaledBoxExtent().Equals(WorldRadius, .02),
+       *FString::Printf(TEXT("%s hitbox follows its visible dimensions"), Suffix));
+   auto HitAt = [&](FVector2D Pixel)
+   {
+    FHitResult Hit;
+    return PC->GetHitResultAtScreenPosition(Pixel, ECC_Visibility, true, Hit) && Hit.GetComponent() == Hitbox;
+   };
+   auto Project = [&](const FVector& Point)
+   {
+    FVector2D Pixel;
+    check(PC->ProjectWorldLocationToScreen(Transform.TransformPosition(Point), Pixel));
+    return Pixel;
+   };
+   const FVector2D Pixel = Project(Center);
+   bool FaceHits = true;
+   for (const auto Offset : {FVector2D(0,0), FVector2D(.82,0), FVector2D(-.82,0), FVector2D(0,.82), FVector2D(0,-.82)})
+   {
+    const bool Hit = HitAt(Project(Center + FVector(Offset.X * Radius.X, Offset.Y * Radius.Y, 0)));
+    if (!Hit) UE_LOG(LogTemp, Display, TEXT("RADIO CLICK MISS %s at %s"), Suffix, *Offset.ToString());
+    FaceHits &= Hit;
+   }
+   // From the oblique close-up, the side can be visible past the edge of the front face.
+   double Left = Pixel.X, Right = Pixel.X;
+   const auto BoxCenter = Transform.InverseTransformPosition(Hitbox->GetComponentLocation());
+   for (double X : {-1., 1.}) for (double Y : {-1., 1.}) for (double Z : {-1., 1.})
+   {
+    const auto Edge = Project(BoxCenter + Radius * FVector(X, Y, Z));
+    Left = FMath::Min(Left, Edge.X);
+    Right = FMath::Max(Right, Edge.X);
+   }
+   Expect(FaceHits && !HitAt(FVector2D(Left - 2, Pixel.Y)) && !HitAt(FVector2D(Right + 2, Pixel.Y)),
+       *FString::Printf(TEXT("%s face and edges respond while nearby empty space misses"), Suffix));
+   ViewportButton(W,EKeys::LeftMouseButton,true,Pixel);
+   Expect(Control == 0 ? Flag(RadioActor,TEXT("Powered")) : ReceiverVerify::Int(RadioActor,TEXT("DragMode")) == Control,
+       *FString::Printf(TEXT("%s responds to LMB through the viewport"), Suffix));
+   ViewportButton(W,EKeys::LeftMouseButton,false,Pixel);
+   ++Control;
+  }
+  ViewportButton(W,EKeys::RightMouseButton,true);At=Now;Stage=4;return true;
+ }
+ if(Stage==4&&Now>At+.7){ViewportButton(W,EKeys::RightMouseButton,false);const bool Returned=Mode()==0&&!PC->bShowMouseCursor&&!Obj(PC,TEXT("ActiveInstrument"));Expect(Returned,TEXT("RMB through the viewport returns to desk, clears active target and hides cursor"));if(!Returned){Finish();return true;}Expect(InteractionAccess::FocusActor(PC,DeckActor),TEXT("The same API focuses the cassette deck"));At=Now;Stage=5;return true;}
  if(Stage==5&&Now>At+.6){Expect(Flag(DeckActor,TEXT("ControlsEnabled"))&&PC->bShowMouseCursor,TEXT("Deck focus enables physical transport after the blend"));Expect(FillsViewport(PC),TEXT("Deck close-up uses the entire viewport"));
   for(const auto& Part:{TPair<const TCHAR*,const TCHAR*>(TEXT("Base_dec"),TEXT("M_DeckBodyTextured")),{TEXT("Detail_Решетка"),TEXT("M_DeckSpeakerGrille")},{TEXT("button_1"),TEXT("M_DeckKeysTextured")}}){auto* Mesh=CastChecked<UStaticMeshComponent>(Obj(DeckActor,Part.Key));Expect(Mesh->GetMaterial(0)&&Mesh->GetMaterial(0)->GetFName()==Part.Value,Part.Value);}
   const auto BodyTop=CastChecked<UStaticMeshComponent>(Obj(DeckActor,TEXT("Base_dec")))->Bounds.GetBox().Max.Z;
@@ -112,6 +187,8 @@ bool Tick(){
   const auto Left=FMath::Max(double(Desktop.Left),Origin.X), Right=FMath::Min(double(Desktop.Right),End.X);
   const auto Top=FMath::Max(double(Desktop.Top),Origin.Y), Bottom=FMath::Min(double(Desktop.Bottom),End.Y);
   CursorTarget=FVector2D(FMath::Lerp(Left,Right,.24),FMath::Lerp(Top,Bottom,.33));
+  // Test in-game cursor changes independently of the desktop pointer.
+  Slate.UsePlatformCursorForCursorUser(false);
   Slate.SetCursorPos(CursorTarget);
   At=Now;Stage=511;return true;}
  if(Stage==511&&Now>At+.15){PauseCursor=FSlateApplication::Get().GetCursorPos();PressEscape(W);At=Now;Stage=52;return true;}
@@ -139,10 +216,27 @@ bool Tick(){
   auto* Menu=CastChecked<UUserWidget>(Obj(Manager,TEXT("View")));
   Expect(W->IsPaused()&&CastChecked<UWidgetSwitcher>(Menu->GetWidgetFromName(TEXT("Pages")))->GetActiveWidgetIndex()==1,TEXT("Escape returns from settings to the pause window"));
   PressEscape(W);At=Now;Stage=6;return true;}
- if(Stage==6&&Now>At+.3){Expect(!W->IsPaused()&&Flag(DeckActor,TEXT("ControlsEnabled")),TEXT("Second Escape resumes the same focused instrument"));const auto Cursor=FSlateApplication::Get().GetCursorPos();Expect(Cursor.Equals(PauseCursor,12.),TEXT("Resuming the focused instrument preserves the cursor"));InteractionAccess::Back(PC);At=Now;Stage=7;return true;}
- if(Stage==7&&Now>At+.6){Expect(Mode()==0&&!Flag(DeckActor,TEXT("ControlsEnabled")),TEXT("Repeated focus/return cycle leaves the desk ready"));PressEscape(W);At=Now;Stage=8;return true;}
+ if(Stage==6&&Now>At+.3){Expect(!W->IsPaused()&&Flag(DeckActor,TEXT("ControlsEnabled")),TEXT("Second Escape resumes the same focused instrument"));auto& Slate=FSlateApplication::Get();Expect(Slate.GetCursorPos().Equals(PauseCursor,12.),TEXT("Resuming the focused instrument preserves the cursor"));Slate.UsePlatformCursorForCursorUser(true);ViewportButton(W,EKeys::RightMouseButton,true);At=Now;Stage=7;return true;}
+ if(Stage==7&&Now>At+.6){ViewportButton(W,EKeys::RightMouseButton,false);Expect(Mode()==0&&!Flag(DeckActor,TEXT("ControlsEnabled")),TEXT("RMB through the viewport still returns from the deck after pause"));PressEscape(W);At=Now;Stage=8;return true;}
  if(Stage==8&&Now>At+.2){Expect(W->IsPaused()&&PC->bShowMouseCursor&&!Obj(PC,TEXT("HoveredInstrument")),TEXT("Escape also pauses from the desk and clears the hover"));PressEscape(W);At=Now;Stage=9;return true;}
- if(Stage==9&&Now>At+.25){Expect(!W->IsPaused()&&!PC->bShowMouseCursor&&Mode()==0,TEXT("Second Escape restores captured mouse look at the desk"));Finish();return true;}
+ if(Stage==9&&Now>At+.25){
+  Expect(!W->IsPaused()&&!PC->bShowMouseCursor&&Mode()==0,TEXT("Second Escape restores captured mouse look at the desk"));
+  Expect(InteractionAccess::FocusActor(PC,InteractionAccess::Find(W,TEXT("BP_Monitor_C"))),TEXT("The monitor accepts focus"));
+  At=Now;Stage=10;return true;
+ }
+ if(Stage==10&&Now>At+.7){ViewportButton(W,EKeys::RightMouseButton,true);At=Now;Stage=12;return true;}
+ if(Stage==12&&Now>At+.7){
+  ViewportButton(W,EKeys::RightMouseButton,false);
+  Expect(Mode()==0&&!Obj(PC,TEXT("ActiveInstrument")),TEXT("RMB through the viewport returns from the monitor"));
+  Expect(InteractionAccess::FocusActor(PC,InteractionAccess::Find(W,TEXT("BP_NotebookInstrument_C"))),TEXT("The notebook accepts focus"));
+  At=Now;Stage=13;return true;
+ }
+ if(Stage==13&&Now>At+.7){ViewportButton(W,EKeys::RightMouseButton,true);At=Now;Stage=14;return true;}
+ if(Stage==14&&Now>At+.7){
+  ViewportButton(W,EKeys::RightMouseButton,false);
+  Expect(Mode()==0&&!Obj(PC,TEXT("ActiveInstrument")),TEXT("RMB through the viewport returns from the notebook with the eraser put away"));
+  Finish();return true;
+ }
  return true;
 }
 }

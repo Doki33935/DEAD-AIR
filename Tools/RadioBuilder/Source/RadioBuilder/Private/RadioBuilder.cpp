@@ -304,6 +304,7 @@ public:
   if(Param(TEXT("WinterTerminalFinish")))Once([](){WinterTerminalFinish::Build();});
   if(Param(TEXT("CRTGlassFinish")))Once([](){CRTGlass::Build();});
   if(Param(TEXT("RoomPolish24")))Once([](){RoomPolish24::Build();});
+  if(Param(TEXT("RepairInstrumentInput")))Once([](){RoomPolish24::InputCapture();RoomPolish24::FitRadioHitboxes();});
   if(Param(TEXT("MenuPosterFinish")))Once([](){RoomPolish24::MenuPoster();});
   if(Param(TEXT("MenuPosterVerify")))Check([](){return RoomPolish24::CheckMenuPoster();});
   if(Param(TEXT("BlueprintReadability")))Once([](){BlueprintReadability::UpdateInteractionHint();DeskControlsFinish::BuildEscapePause();NotebookEraser::UpdateHint();BlueprintReadability::Build();});

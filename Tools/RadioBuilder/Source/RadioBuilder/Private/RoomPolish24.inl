@@ -96,27 +96,73 @@ void InputCapture()
  }
 
  auto* Cursor = Graph(BP, TEXT("UpdateCursor"));
- UK2Node_CallFunction* PointingMode = nullptr;
- for (UEdGraphNode* Node : Cursor->Nodes)
+ const auto CursorNodes = Cursor->Nodes;
+ for (UEdGraphNode* Node : CursorNodes)
  {
-  if (auto* CallNode = Cast<UK2Node_CallFunction>(Node))
-  {
-   if (CallNode->GetFunctionName() == TEXT("SetViewportMouseCaptureMode")) return;
-   if (CallNode->GetFunctionName() == TEXT("SetInputMode_GameAndUIEx")) PointingMode = CallNode;
-  }
+  auto* CallNode = Cast<UK2Node_CallFunction>(Node);
+  if (!CallNode || CallNode->GetFunctionName() != TEXT("SetViewportMouseCaptureMode")) continue;
+  if (Pin(CallNode, TEXT("MouseCaptureMode"))->DefaultValue != TEXT("NoCapture")) continue;
+  // GameAndUI already sets CaptureDuringMouseDown with a visible pointer.
+  // NoCapture prevents FSceneViewport from delivering the initial button press.
+  const auto Before = Pin(CallNode, TEXT("execute"))->LinkedTo;
+  const auto After = Pin(CallNode, TEXT("then"))->LinkedTo;
+  FBlueprintEditorUtils::RemoveNode(BP, CallNode, true);
+  for (auto* Source : Before)
+   for (auto* Target : After) Link(Source, Target);
  }
- check(PointingMode);
- auto* Exec = Pin(PointingMode, TEXT("then"));
- const auto After = Exec->LinkedTo;
- Exec->BreakAllPinLinks();
- auto* Capture = Flow(Cursor, Exec, UGameplayStatics::StaticClass(), TEXT("SetViewportMouseCaptureMode"));
- Link(Self(Cursor), Pin(Capture, TEXT("WorldContextObject")));
- Def(Capture, TEXT("MouseCaptureMode"), TEXT("NoCapture"));
- for (auto* PinToRestore : After) Link(Exec, PinToRestore);
  BlueprintReadability::Layout(*Poll);
  BlueprintReadability::Layout(*Cursor);
  Compile(BP);
  SaveAsset(BP);
+}
+
+void FitRadioHitboxes()
+{
+ TSet<UBlueprint*> ChangedBlueprints;
+ for (const TCHAR* Path : {TEXT("/Game/StationIntegration/StationIntegrationMap"), TEXT("/Game/RoomIntegration/RoomIntegrationMap")})
+ {
+  check(FEditorFileUtils::LoadMap(FPackageName::LongPackageNameToFilename(Path, FPackageName::GetMapPackageExtension()), false, true));
+  auto* World = GEditor->GetEditorWorldContext().World();
+  auto* Radio = InteractionAccess::Find(World, TEXT("BP_RadioIntegrated_C"));
+  check(Radio);
+  auto* RadioClass = CastChecked<UBlueprintGeneratedClass>(Radio->GetClass());
+  bool ChangedMap = false;
+  for (const TCHAR* Suffix : {TEXT("Frequency"), TEXT("Gain"), TEXT("Volume"), TEXT("Power")})
+  {
+   const auto HitName = FString(TEXT("Click_")) + Suffix;
+   auto* Box = CastChecked<UBoxComponent>(MenuVerify::Obj(Radio, *HitName));
+   auto* Visible = CastChecked<UStaticMeshComponent>(MenuVerify::Obj(Radio, *(FString(TEXT("Radio_")) + Suffix)));
+   check(Visible->GetStaticMesh());
+   check(Box->GetComponentQuat().Equals(Visible->GetComponentQuat(), .001f));
+   const auto Bounds = Visible->GetStaticMesh()->GetBoundingBox();
+   const auto Scale = Visible->GetComponentScale().GetAbs() / Box->GetComponentScale().GetAbs();
+   const auto Extent = Bounds.GetExtent() * Scale;
+   // The click area follows the visual radius and stays in place during the power stroke.
+   for (auto* Class = RadioClass; Class; Class = Cast<UBlueprintGeneratedClass>(Class->GetSuperClass()))
+   {
+    auto* Node = Class->SimpleConstructionScript ? Class->SimpleConstructionScript->FindSCSNode(*HitName) : nullptr;
+    if (!Node) continue;
+    auto* Template = CastChecked<UBoxComponent>(Node->GetActualComponentTemplate(RadioClass));
+    if (!Template->GetUnscaledBoxExtent().Equals(Extent, .001))
+    {
+     auto* Owner = Cast<UBlueprintGeneratedClass>(Template->GetOuter());
+     ChangedBlueprints.Add(CastChecked<UBlueprint>((Owner ? Owner : Class)->ClassGeneratedBy));
+     Template->Modify();
+     Template->SetBoxExtent(Extent, false);
+    }
+    break;
+   }
+   if (!Box->GetUnscaledBoxExtent().Equals(Extent, .001))
+   {
+    Box->Modify();
+    Box->SetBoxExtent(Extent);
+    ChangedMap = true;
+   }
+   UE_LOG(LogTemp, Display, TEXT("RADIO HITBOX %s %s extent=%s"), Path, *HitName, *Extent.ToString());
+  }
+  if (ChangedMap) check(FEditorFileUtils::SaveLevel(World->PersistentLevel));
+ }
+ for (auto* BP : ChangedBlueprints) SaveAsset(BP);
 }
 
 UMaterialExpressionCustom* ExistingFinish(UMaterial* Material, UMaterialExpression* Previous,
