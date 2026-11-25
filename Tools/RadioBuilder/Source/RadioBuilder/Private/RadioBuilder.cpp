@@ -282,6 +282,8 @@ bool Preview()
 }
 #include "RoomPolish24.inl"
 #include "NightRoom.inl"
+#include "LatestShiftIntegration.inl"
+#include "LatestShiftVerify.inl"
 #include "VideoSettings.inl"
 class FRadioBuilderModule : public IModuleInterface {
 public:
@@ -308,6 +310,8 @@ public:
   if(Param(TEXT("RoomPolish24")))Once([](){RoomPolish24::Build();});
   if(Param(TEXT("NightRoom")))Once([](){NightRoom::Build();});
   if(Param(TEXT("PosterDishFinish")))Once([](){NightRoom::PolishPostersAndDish();});
+  if(Param(TEXT("LatestShiftIntegration")))Once([](){LatestShiftIntegration::Build();});
+  if(Param(TEXT("LatestShiftVerify")))Check([](){return LatestShiftVerify::Tick();});
   if(Param(TEXT("VideoSettings")))Once([](){VideoSettings::Build();});
   if(Param(TEXT("RepairInstrumentInput")))Once([](){RoomPolish24::InputCapture();RoomPolish24::FitRadioHitboxes();});
   if(Param(TEXT("MenuPosterFinish")))Once([](){RoomPolish24::MenuPoster();});

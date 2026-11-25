@@ -16,8 +16,9 @@
 | RadioExample/WBP_RadioDisplay | Показатели приёмника на модели экрана |
 | StationIntegration/BP_TapeDeckIntegrated | Кассета, транспорт, кнопки, позиция аудио, вставка/снятие |
 | StationIntegration/BP_CassetteIntegrated | Одна видимая модель, привязка к деке, визуальные фазы катушек |
-| My_content/BPS/Monitor/BP_Monitor, WBP_Screen | Питание ЭЛТ, 3D UMG, почта из данных, состояние приборов, архив |
-| Computer/WBP_TerminalEntry | Строка письма. Передаёт идентификатор документа в BP_Monitor |
+| My_content/BPS/Monitor/BP_Monitor, WBP_Screen | Питание ЭЛТ, 3D UMG, почта, отчёт, состояние приборов, архив |
+| Computer/WBP_TerminalEntry | Строка письма. Передаёт индекс входящего письма в BP_Monitor |
+| Bed_mechanic/BedBP | Подсветка при наведении, переход смены и автосохранение после разрешённого отдыха |
 | Computer/BP_NotebookInstrument, My_content/BPS/blocknote_test_2/BP_Blocknote | Прибор блокнота и UMG-рисование Славы; второй BP — виджет, несмотря на имя |
 | Computer/DT_TerminalDocuments, ST_TerminalDocument | Заголовок/отправитель/текст/страница; новые документы существующего типа добавлять данными |
 | UI/BP_MenuManager, WBP_StationMenu | Страницы/переходы меню, запросы сохранения/загрузки, настройки/субтитры |
@@ -129,8 +130,9 @@ WBP_Screen: desktop → почта / журнал / записи → X наза�
 
 #### Откуда берутся письма
 
-- **Стартовое письмо.** В Content Browser открыть `Computer/DT_TerminalDocuments`, добавить строку с уникальным именем и заполнить `Page = 1`, `Title`, `Sender`, `Body` и при необходимости `Stamp`. `BP_Monitor.RefreshUI` построит строку входящих при открытии почты, а `OpenDocument` прочитает её по имени строки. Сейчас в таблице `ControlCall` и `StationMemo`.
-- **Письмо по событию.** В `WBP_Screen` кнопка `CreateSendReport` передаёт выбранный код в `BP_Monitor.InitializeReport`. В обеих ветках результата вызывается `AddEmail(Page, Title, Sender, Body)`. В графе `AddEmail` вход `Table` у `Get Data Table Row Names` пуст. Добавление в массив `ST_term_ref` находится внутри этого цикла. Даже при заполненном входе `RefreshUI` и `OpenDocument` читают таблицу, а `ST_term_ref` в них не используется и не сохраняется.
+- **Стартовое письмо.** В Content Browser открыть `Computer/DT_TerminalDocuments`, добавить строку с уникальным именем и заполнить `Title`, `Sender` и `Body`. `BP_Monitor.InitializeMonitor` переносит строки в `ST_term_ref`. `RefreshUI` строит входящие из этого массива, `OpenDocument` открывает письмо по индексу.
+- **Письмо по событию.** Вызвать `BP_Monitor.AddEmail` с темой, отправителем и текстом. `Array_AddUnique` убирает повторное добавление одинакового письма. Например, `WBP_Screen.CreateSendReport` передаёт выбранный код в `BP_Monitor.InitializeReport`, а тот добавляет квитанцию или отказ. Кнопки обновления страницы запрашивают свежие данные интерфейса.
+- **Сохранение.** `BP_MenuManager.CaptureDeskExtras` сохраняет входящие, номер и готовность смены. `RestoreDeskExtras` применяет их и добавляет стартовые письма из таблицы при загрузке старого слота. `BedBP.BeginRest` вызывается контроллером на ЛКМ по наведённой кровати, проверяет `isShiftComplete`, переводит смену и запускает `SaveAuto` после сброса флага.
 
 Для сюжетной доставки требуется связать событие со стабильным ID письма, включить выданные ID в список и поиск документа и хранить факт выдачи в сохранении. Тогда повтор отправки и загрузка смогут восстановить ту же квитанцию. Пока добавление строки в таблицу показывает письмо с первого открытия почты.
 
