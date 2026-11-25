@@ -21,6 +21,31 @@ bool ClickInGameWindow(UButton* Button)
  return true;
 }
 
+bool ClickTerminalWithSlate(UWorld* World, UWidgetComponent* Surface, UWidget* Widget, FKey Button)
+{
+ auto* Client = World->GetGameViewport();
+ auto* Controller = UGameplayStatics::GetPlayerController(World, 0);
+ const auto Viewport = Client->GetGameViewportWidget();
+ const auto DrawGeometry = Widget->GetCachedGeometry();
+ const auto PanelCenter = Surface->GetUserWidgetObject()->GetCachedGeometry().AbsoluteToLocal(
+  DrawGeometry.LocalToAbsolute(DrawGeometry.GetLocalSize() * .5));
+ FVector2D Pixel;
+ if (!Controller->ProjectWorldLocationToScreen(TerminalVerify::WorldPixel(Surface, PanelCenter), Pixel)) return false;
+ const auto Geometry = Viewport->GetCachedGeometry();
+ const auto ViewSize = Client->Viewport->GetSizeXY();
+ const auto Cursor = Geometry.LocalToAbsolute(Pixel * Geometry.GetLocalSize() / FVector2D(ViewSize));
+ auto& Slate = FSlateApplication::Get();
+ const auto Window = Slate.FindWidgetWindow(Viewport.ToSharedRef());
+ if (!Window.IsValid()) return false;
+ const auto Path = Slate.LocateWindowUnderMouse(Cursor, {Window.ToSharedRef()}, false, 0);
+ if (!Path.IsValid() || !Path.ContainsWidget(Widget->GetCachedWidget().Get())) return false;
+ Slate.SetCursorPos(Cursor);
+ Slate.RoutePointerMoveEvent(Path, FPointerEvent(0, 0, Cursor, Cursor, {}, EKeys::Invalid, 0, FModifierKeysState()), false);
+ Slate.RoutePointerDownEvent(Path, FPointerEvent(0, 0, Cursor, Cursor, {Button}, Button, 0, FModifierKeysState()));
+ Slate.RoutePointerUpEvent(Path, FPointerEvent(0, 0, Cursor, Cursor, {}, Button, 0, FModifierKeysState()));
+ return true;
+}
+
 bool Tick()
 {
  static int32 Stage = 0, Checks = 0, Failures = 0;
@@ -75,8 +100,25 @@ bool Tick()
  auto Tap = [&](const TCHAR* Name) { auto* W = UI->GetWidgetFromName(Name); return W && TerminalVerify::Button(Pointer.Get(), Surface, W); };
  auto Shift = [&]() { return ReceiverVerify::Int(Manager, TEXT("CurrentShift")); };
  auto Story = [&](const TCHAR* FlagName) { return Flag(Manager, FlagName); };
- const bool SecondShift = Manager->FindFunction(TEXT("QueueTrainingTape")) != nullptr;
+ const bool SecondShift = Manager->FindFunction(TEXT("StartStoryTX")) != nullptr;
  const bool RevisedSpeech = Manager->FindFunction(TEXT("RefreshStorySpeech")) != nullptr;
+ const bool ManualTape = Manager->FindFunction(TEXT("RecordNightTX")) != nullptr;
+ auto Press = [&](UObject* Actor, const TCHAR* Component)
+ {
+  auto* Button = CastChecked<UPrimitiveComponent>(Obj(Actor, Component));
+  Button->OnClicked.Broadcast(Button, EKeys::LeftMouseButton);
+ };
+ auto Cassette = [&]() { return CastChecked<AActor>(Obj(Deck, TEXT("CassetteReference"))); };
+ auto SpectrumReceiving = [&]()
+ {
+  Run(Radio, TEXT("UpdateBroadcastTrace"));
+  auto* RadioScreen = CastChecked<UWidgetComponent>(Obj(Radio, TEXT("RadioScreen")));
+  auto* Waveform = CastChecked<UImage>(RadioScreen->GetUserWidgetObject()->GetWidgetFromName(TEXT("Waveform")));
+  float Live = -1.f;
+  Waveform->GetDynamicMaterial()->GetScalarParameterValue(FMaterialParameterInfo(TEXT("SpectrumReceiving")), Live);
+  return Live;
+ };
+ auto PickedCode = [&]() { return FindFProperty<FStrProperty>(UI->GetClass(), TEXT("CurrentCode"))->GetPropertyValue_InContainer(UI); };
  auto Subtitle = [&]()
  {
   auto* HUD = Obj(Manager, TEXT("View"));
@@ -162,15 +204,38 @@ bool Tick()
   Expect(Tap(TEXT("RecordsCaption")), TEXT("Recording and timer are part of the CRT app"));
   Expect(!Visible(TEXT("StoryFilesHeader")) && !Visible(TEXT("StoryListenT0")) && !Visible(TEXT("StoryListenBrief")) && !Visible(TEXT("StoryListenSOS")),
     TEXT("No file entries are shown in an empty shift archive"));
+  if (ManualTape)
+  {
+   Expect(!UI->GetWidgetFromName(TEXT("StoryTrainingButton")) && Tap(TEXT("StoryRecord")) &&
+    !Story(TEXT("StoryRecording")) && !Flag(Deck, TEXT("HasCassette")) && !Flag(Deck, TEXT("CassetteMoving")),
+    TEXT("Recording on the monitor never inserts a cassette"));
+   Expect(InteractionAccess::FocusActor(World, Deck), TEXT("The operator moves to the deck to insert T0"));
+   Stage = 40; At = Now; return true;
+  }
   if (!Flag(Deck, TEXT("HasCassette"))) Run(Deck,TEXT("InsertTape"));
   Expect(Flag(Deck, TEXT("HasCassette")) && FMath::IsNearlyEqual(Num(Deck, TEXT("DurationSeconds")), 10.45, .15), TEXT("Physical deck reads T0 from the tape table"));
   break;
+ case 40:
+  if (Now < At + .75) return true;
+  Press(Cassette(), TEXT("CassetteShell"));
+  Expect(Flag(Deck, TEXT("CassetteMoving")) && !Flag(Deck, TEXT("HasCassette")), TEXT("The physical T0 click starts insertion"));
+  Stage = 41; At = Now; return true;
+ case 41:
+  if (Now < At + 1.) return true;
+  Expect(Flag(Deck, TEXT("HasCassette")) && FMath::IsNearlyEqual(Num(Deck, TEXT("DurationSeconds")),10.45,.15),
+   TEXT("Manual T0 insertion loads the correct tape data"));
+  Expect(InteractionAccess::FocusActor(World, Monitor), TEXT("Monitor can be focused to arm T0 recording"));
+  Stage = 42; At = Now; return true;
+ case 42:
+  if (Now < At + .75) return true;
+  Run(Monitor, TEXT("OpenRecords"));
+  Stage = 5; At = Now; return true;
  case 5:
   Expect(Tap(TEXT("StoryRecord")) && Story(TEXT("StoryRecording")), TEXT("Tape digitization can be armed while stopped"));
   Run(Deck, TEXT("DeckFastForward"));
   Expect(!Story(TEXT("StoryRecording")) && !Story(TEXT("StoryT0Captured")), TEXT("Fast forward interrupts capture without creating an archive file"));
   Run(Deck, TEXT("DeckStop"));
-  if (SecondShift)
+  if (SecondShift && !ManualTape)
   {
    Run(Deck, TEXT("EjectTape"));
    Expect(!Flag(Deck, TEXT("HasCassette")) && Tap(TEXT("StoryTrainingButton")) && Story(TEXT("StoryTrainingQueued")),
@@ -193,7 +258,8 @@ bool Tick()
   return true;
  case 50:
   if (Now < At + .75) return true;
-  Run(Deck, TEXT("DeckPlay"));
+  if (ManualTape) Press(Deck, TEXT("button_1"));
+  else Run(Deck, TEXT("DeckPlay"));
   Stage = 51;
   At = Now;
   return true;
@@ -214,13 +280,27 @@ bool Tick()
   Run(Deck, TEXT("EjectTape"));
   Tune(153475);
   Expect(FMath::IsNearlyEqual(Num(Radio, TEXT("StationFrequencyKHz")),153475,.1), TEXT("The brief channel has its own receiver profile"));
-  Expect(Tap(TEXT("StorySourceRadio")) && Tap(TEXT("StoryChangeTime")) && Tap(TEXT("StoryArmTimer")) && Story(TEXT("StoryTimerArmed")),
-    TEXT("Radio source, 23:10 and timer can be selected on the CRT"));
+  Expect(Tap(TEXT("StorySourceRadio")) && Tap(TEXT("StoryChangeTime")) &&
+   ReceiverVerify::Int(Manager, TEXT("StoryTimerMinute")) == 10, TEXT("Radio source and 23:10 can be selected on the CRT"));
+  if (ManualTape)
+  {
+   const bool Routed = ClickTerminalWithSlate(World, Surface, UI->GetWidgetFromName(TEXT("StoryArmTimer")), EKeys::LeftMouseButton);
+   Expect(Routed && Story(TEXT("StoryTimerArmed")), TEXT("The hardware mouse click arms the timer"));
+   if (!Story(TEXT("StoryTimerArmed"))) Tap(TEXT("StoryArmTimer"));
+  }
+  else Expect(Tap(TEXT("StoryArmTimer")) && Story(TEXT("StoryTimerArmed")), TEXT("The timer can be armed from the CRT"));
   Photo(TEXT("timer-ready.png"));
-  InteractionAccess::Back(World);
+  if (ManualTape)
+   Expect(ClickTerminalWithSlate(World, Surface, UI->GetWidgetFromName(TEXT("StoryArmTimer")), EKeys::RightMouseButton),
+    TEXT("RMB on the timer button is routed through the hardware mouse path"));
+  else InteractionAccess::Back(World);
   break;
  case 7:
   if (Now < At + .9) return true;
+  if (ManualTape)
+   Expect(!InteractionAccess::Property(Player, TEXT("ActiveInstrument")) && !Player->bShowMouseCursor &&
+    World->GetGameViewport()->GetMouseCaptureMode() == EMouseCaptureMode::CapturePermanently_IncludingInitialMouseDown &&
+    !Player->IsLookInputIgnored(), TEXT("Timer click and RMB on the same screen immediately restore overview camera input"));
   {
    auto* Turn = FindFProperty<FNumericProperty>(Rig->GetClass(), TEXT("RoomTurn"));
    Turn->SetFloatingPointPropertyValue(Turn->ContainerPtrToValuePtr<void>(Rig), 1.0);
@@ -242,6 +322,7 @@ bool Tick()
  case 9:
   if (Now < At + 2.45) return true;
   Expect(Shift() == 1 && !Story(TEXT("StoryResting")) && Player->bEnableClickEvents && Story(TEXT("StoryBriefCaptured")), TEXT("Wake opens the eyes at 23:20 and keeps the timed brief"));
+  if (ManualTape) Expect(SpectrumReceiving() == 0.f && !Receiver->IsPlaying(), TEXT("Wake without live audio selects the independent empty sweep"));
   {
    auto* Saved = UGameplayStatics::LoadGameFromSlot(Prefix+TEXT("_Auto"), 0);
    Expect(Saved && Flag(Saved, TEXT("StoryT0Captured")) && Flag(Saved, TEXT("StoryBriefCaptured")) && !Flag(Saved, TEXT("StoryTimerArmed")), TEXT("Wake autosave contains the two recordings and a consumed timer"));
@@ -297,7 +378,12 @@ bool Tick()
    auto* Option = CastChecked<UButton>(UI->GetWidgetFromName(TEXT("Option_1")));
    Expect(CastChecked<UTextBlock>(Option->GetContent())->GetText().ToString() == TEXT("АБ37"), TEXT("The report offers the heard control group"));
   }
-  Expect(Tap(TEXT("Option_1")) && Tap(TEXT("CreateSendReport")) &&
+  if (ManualTape)
+  {
+   Expect(Tap(TEXT("Option_4")) && PickedCode() == TEXT("АБ30"), TEXT("A wrong report option still displays the exact clicked code"));
+   Expect(Tap(TEXT("CreateSendReport")) && !Story(TEXT("StorySOSPending")), TEXT("The wrong control group does not schedule SOS"));
+  }
+  Expect(Tap(TEXT("Option_1")) && (!ManualTape || PickedCode() == TEXT("АБ37")) && Tap(TEXT("CreateSendReport")) &&
    (RevisedSpeech ? Story(TEXT("StorySOSPending")) && !Story(TEXT("StorySOS")) : Story(TEXT("StorySOS"))),
    TEXT("Accepted АБ37 schedules SOS without playing it immediately"));
   if (RevisedSpeech)
@@ -317,11 +403,13 @@ bool Tick()
   At = Now;
   return true;
  case 13:
-  if (RevisedSpeech && Now < At + 8 && !Story(TEXT("StorySOS"))) return true;
+  if (RevisedSpeech && Now < At + 8 && (!Story(TEXT("StorySOS")) || Receiver->VolumeMultiplier <= .02f)) return true;
   Expect(Receiver->Sound && Receiver->Sound->GetFName() == TEXT("SW_ClimberSOS") && Receiver->IsPlaying() && Receiver->VolumeMultiplier > .02f,
     TEXT("SOS is playing through the physical receiver at 153.450"));
+  if (ManualTape) Expect(SpectrumReceiving() == 1.f, TEXT("A live tuned call enables the spectrum plot"));
   Tune(153475);
   Expect(Receiver->VolumeMultiplier < .001f, TEXT("An unrelated frequency cannot play SOS speech"));
+  if (ManualTape) Expect(SpectrumReceiving() == 0.f, TEXT("Retuning to empty air restores the moving baseline"));
   Run(Monitor, TEXT("OpenRecords"));
   Stage = 130;
   At = Now;
@@ -421,6 +509,15 @@ bool Tick()
   break;
  case 138:
   if (Now < At + 2.9) return true;
+  if (ManualTape)
+  {
+   Expect(Shift() == 2 && Story(TEXT("StoryTXActive")) && Flag(Deck, TEXT("StoryTXBlank")) && !Flag(Deck, TEXT("HasCassette")) &&
+    !Flag(Deck, TEXT("StoryTXWriting")) && Cassette()->GetRootComponent()->GetAttachParent() == Obj(Deck, TEXT("CassetteTray")),
+    TEXT("The second wake leaves a blank TX in the tray and never starts the deck"));
+   Expect(SpectrumReceiving() == 0.f && !Receiver->IsPlaying(), TEXT("The receiver keeps sweeping quietly until the manual REC command"));
+   Expect(InteractionAccess::FocusActor(World, Deck), TEXT("The operator can reach the tray on waking"));
+   Stage = 1381; At = Now; return true;
+  }
   Expect(Shift() == 2 && Story(TEXT("StoryTXActive")) && Flag(Deck, TEXT("HasCassette")) && Flag(Deck, TEXT("StoryTXWriting")) &&
    ReceiverVerify::Int(Deck, TEXT("LatchedButton")) == 5 && Receiver->Sound && Receiver->Sound->GetFName() == TEXT("SW_NightTX"),
    TEXT("00:50 wake starts radio and physical cassette REC together"));
@@ -446,6 +543,44 @@ bool Tick()
    }
   }
   break;
+ case 1381:
+  if (Now < At + .75) return true;
+  Press(Deck, TEXT("button_5"));
+  Expect(!Flag(Deck, TEXT("StoryTXWriting")), TEXT("REC cannot load a cassette by itself"));
+  Press(Cassette(), TEXT("CassetteShell"));
+  Stage = 1382; At = Now; return true;
+ case 1382:
+  if (Now < At + 1.) return true;
+  Expect(Flag(Deck, TEXT("HasCassette")) && !Flag(Deck, TEXT("StoryTXWriting")), TEXT("TX stays blank after manual insertion"));
+  Press(Deck, TEXT("button_1"));
+  Expect(!Flag(Deck, TEXT("Playing")), TEXT("PLAY on the blank cassette cannot reveal the dictation"));
+  Press(Deck, TEXT("button_5"));
+  Expect(Flag(Deck, TEXT("StoryTXWriting")) && ReceiverVerify::Int(Deck, TEXT("LatchedButton")) == 5 &&
+   Receiver->Sound && Receiver->Sound->GetFName() == TEXT("SW_NightTX"), TEXT("The physical REC button starts both radio and TX recording"));
+  {
+   auto* CaptionTable = LoadObject<UDataTable>(nullptr, TEXT("/Game/RadioExample/DT_ReceiverCaptions"));
+   Expect(CaptionTable && !CaptionTable->GetRowNames().ContainsByPredicate([](FName Row) {
+     return Row.ToString().StartsWith(TEXT("NightTX_"));
+   }), TEXT("Night dictation has no spoilers in the radio caption table"));
+  }
+  Press(Cassette(), TEXT("CassetteShell"));
+  Expect(Flag(Deck, TEXT("HasCassette")) && !Flag(Deck, TEXT("CassetteMoving")), TEXT("Attempted eject cannot interrupt active recording"));
+  Run(Manager, TEXT("SaveAuto"));
+  {
+   auto* Saved = UGameplayStatics::LoadGameFromSlot(Prefix + TEXT("_Auto"), 0);
+   Expect(Saved && Flag(Saved, TEXT("DeckInserted")) && !Flag(Saved, TEXT("DeckPlaying")) && !Flag(Saved, TEXT("StoryTXReady")),
+    TEXT("An unfinished TX save keeps the cassette seated and the transport stopped"));
+   if (Saved)
+   {
+    FindFProperty<FObjectProperty>(Manager->GetClass(), TEXT("Data"))->SetObjectPropertyValue_InContainer(Manager, Saved);
+    Run(Manager, TEXT("RestoreWorkstation"));
+   }
+  }
+  Expect(Flag(Deck, TEXT("HasCassette")) && Flag(Deck, TEXT("StoryTXBlank")) && !Flag(Deck, TEXT("StoryTXWriting")),
+   TEXT("Reload waits for the operator to press REC again"));
+  Press(Deck, TEXT("button_5"));
+  Expect(Flag(Deck, TEXT("StoryTXWriting")), TEXT("Manual recording can be restarted after reload"));
+  Stage = 139; At = Now; return true;
  case 139:
   if (Now < At + 17 && !Story(TEXT("StoryTXReady"))) return true;
   Expect(Story(TEXT("StoryTXReady")) && !Flag(Deck, TEXT("StoryTXWriting")) && !Story(TEXT("StoryTXCaptured")) &&
@@ -466,14 +601,32 @@ bool Tick()
      TEXT("Radio and cassette are independent spatial sources in the stereo output"));
   }
   Run(Deck, TEXT("DeckStop"));
+  if (ManualTape)
+  {
+   Press(Deck, TEXT("button_4"));
+   Stage = 1401; At = Now; return true;
+  }
   Expect(InteractionAccess::FocusActor(World, Monitor) || InteractionAccess::Property(Player, TEXT("ActiveInstrument")) == Monitor,
     TEXT("The player can return to the terminal with TX loaded"));
   break;
+ case 1401:
+  if (Now < At + 2.0 && (Num(Deck, TEXT("PositionSeconds")) > .06 || ReceiverVerify::Int(Deck, TEXT("TransportMode")) != 0)) return true;
+  Expect(Num(Deck, TEXT("PositionSeconds")) <= .06 && ReceiverVerify::Int(Deck, TEXT("TransportMode")) == 0,
+   TEXT("Manual rewind brings TX to the start for digital recording"));
+  Expect(InteractionAccess::FocusActor(World, Monitor), TEXT("The operator returns to the terminal with TX loaded"));
+  Stage = 141; At = Now; return true;
  case 141:
   if (Now < At + 1.0) return true;
   Run(Monitor, TEXT("OpenRecords"));
   break;
  case 142:
+  if (ManualTape)
+  {
+   Expect(!Visible(TEXT("StoryListenTX")) && Tap(TEXT("StorySourceTape")) && Tap(TEXT("StoryRecord")) &&
+    Story(TEXT("StoryRecording")) && !Flag(Deck, TEXT("Playing")), TEXT("Digital capture only arms the PC and waits for manual PLAY"));
+   Expect(InteractionAccess::FocusActor(World, Deck), TEXT("The operator moves to the deck to press PLAY"));
+   Stage = 1422; At = Now; return true;
+  }
   {
    auto* Button = CastChecked<UButton>(UI->GetWidgetFromName(TEXT("StoryTrainingButton")));
    const FString Caption = CastChecked<UTextBlock>(Button->GetContent())->GetText().ToString();
@@ -490,6 +643,16 @@ bool Tick()
   Stage = 143;
   At = Now;
   return true;
+ case 1422:
+  if (Now < At + .75) return true;
+  Press(Deck, TEXT("button_1"));
+  Expect(Flag(Deck, TEXT("Playing")) && Story(TEXT("StoryRecording")), TEXT("Manual PLAY starts digitizing TX"));
+  Expect(InteractionAccess::FocusActor(World, Monitor), TEXT("The operator can return to the archive during recording"));
+  Stage = 1423; At = Now; return true;
+ case 1423:
+  if (Now < At + .75) return true;
+  Run(Monitor, TEXT("OpenRecords"));
+  Stage = 143; At = Now; return true;
  case 143:
   if (Now < At + 16 && !Story(TEXT("StoryTXCaptured"))) return true;
   Expect(Story(TEXT("StoryTXCaptured")) && Visible(TEXT("StoryListenTX")) && Tap(TEXT("StoryListenTX")), TEXT("Full TX playback creates a separate playable digital archive entry"));

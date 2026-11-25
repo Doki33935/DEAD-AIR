@@ -385,11 +385,11 @@ void FinishCapture(const FStoryAssets& S, UEdGraph* G, UEdGraphPin*& Exec, UEdGr
  Exec = Accepted;
 }
 
-void StoryRecording(const FStoryAssets& S, bool SecondShift = false, bool StationRevision = false)
+void StoryRecording(const FStoryAssets& S, bool SecondShift = false, bool StationRevision = false, bool ManualTape = false)
 {
  UEdGraphPin* Exec;
  auto* G = Reset(S.Manager, TEXT("ToggleStoryRecording"), Exec);
- if (SecondShift)
+ if (SecondShift && !ManualTape)
  {
   auto* Available = Branch(G, Exec, Not(G, V(G, TEXT("StoryTrainingQueued"))));
   auto* Busy = Pin(Available, TEXT("else"));
@@ -409,7 +409,11 @@ void StoryRecording(const FStoryAssets& S, bool SecondShift = false, bool Statio
  auto* Active = Branch(G, Exec, V(G, TEXT("StoryRecording")));
  auto* Choice = Branch(G, Pin(Active, TEXT("else")), TapeSource);
  auto* Stopped = Eq(G, Ext(G, S.Deck->GeneratedClass, TEXT("TransportMode"), DeckRef), TEXT("0"));
- auto* TapeReady = Branch(G, Pin(Choice, TEXT("then")), And(G, And(G, IsInserted, AtStart), Stopped));
+ auto* CanRecordTape = And(G, And(G, IsInserted, AtStart), Stopped);
+ if (ManualTape)
+  CanRecordTape = And(G, CanRecordTape, And(G, Not(G, Ext(G, S.Deck->GeneratedClass, TEXT("CassetteMoving"), DeckRef)),
+    Or(G, Not(G, V(G, TEXT("StoryTXActive"))), V(G, TEXT("StoryTXReady")))));
+ auto* TapeReady = Branch(G, Pin(Choice, TEXT("then")), CanRecordTape);
  auto* RadioReady = Branch(G, Pin(Choice, TEXT("else")), RightFrequency);
  for (const auto& Route : {TPair<UEdGraphPin*, const TCHAR*>(Pin(TapeReady, TEXT("then")), TEXT("ПК ждёт PLAY. Нажмите PLAY на деке. Готовая запись сохранится в конце ленты.")),
       {Pin(RadioReady, TEXT("then")), TEXT("Идёт запись эфира. Оставайтесь на канале до конца сообщения.")}})
@@ -746,7 +750,7 @@ void WidgetVisibility(UEdGraph* G, UEdGraphPin*& Exec, UEdGraphPin* Widget, UEdG
  Exec = Pin(Join, TEXT("then_0"));
 }
 
-void ScreenFunctions(const FStoryAssets& S, const TArray<FName>& Labels, bool SecondShift = false)
+void ScreenFunctions(const FStoryAssets& S, const TArray<FName>& Labels, bool SecondShift = false, bool ManualTape = false)
 {
  UEdGraphPin* Exec;
  auto* G = Reset(S.Manager, TEXT("RefreshStoryArchive"), Exec);
@@ -787,12 +791,15 @@ void ScreenFunctions(const FStoryAssets& S, const TArray<FName>& Labels, bool Se
   WidgetVisibility(G, Exec, Widget(ArchiveButtons[6 + Index].Name), Available[Index]);
  if (SecondShift)
  {
-  auto* Tutorial = And(G, Eq(G, V(G, TEXT("CurrentShift")), TEXT("0")), Not(G, T0));
-  auto* Night = And(G, V(G, TEXT("StoryTXReady")), Not(G, V(G, TEXT("StoryTXCaptured"))));
-  auto* AvailableForCapture = And(G, Or(G, Tutorial, Night), Not(G, Or(G, V(G, TEXT("StoryTrainingQueued")), V(G, TEXT("StoryRecording")))));
-  WidgetVisibility(G, Exec, Widget(TEXT("StoryTrainingButton")), AvailableForCapture);
-  SetLabel(G, Exec, S.Screen->GeneratedClass, UI, TEXT("StoryTrainingButton_Text"),
-   Text(G, LabelChoice(G, V(G, TEXT("StoryTXReady")), TEXT("Оцифровать TX"), TEXT("Оцифровать T0"))));
+  if (!ManualTape)
+  {
+   auto* Tutorial = And(G, Eq(G, V(G, TEXT("CurrentShift")), TEXT("0")), Not(G, T0));
+   auto* Night = And(G, V(G, TEXT("StoryTXReady")), Not(G, V(G, TEXT("StoryTXCaptured"))));
+   auto* AvailableForCapture = And(G, Or(G, Tutorial, Night), Not(G, Or(G, V(G, TEXT("StoryTrainingQueued")), V(G, TEXT("StoryRecording")))));
+   WidgetVisibility(G, Exec, Widget(TEXT("StoryTrainingButton")), AvailableForCapture);
+   SetLabel(G, Exec, S.Screen->GeneratedClass, UI, TEXT("StoryTrainingButton_Text"),
+    Text(G, LabelChoice(G, V(G, TEXT("StoryTXReady")), TEXT("Оцифровать TX"), TEXT("Оцифровать T0"))));
+  }
   WidgetVisibility(G, Exec, Widget(TEXT("StoryListenTX")), V(G, TEXT("StoryTXCaptured")));
   auto* Choice = And(G, SOSSaved, Eq(G, V(G, TEXT("StorySOSDecision")), TEXT("0")));
   for (auto* Name : {TEXT("StorySOSHelp"), TEXT("StorySOSDelegate"), TEXT("StorySOSLocal")})

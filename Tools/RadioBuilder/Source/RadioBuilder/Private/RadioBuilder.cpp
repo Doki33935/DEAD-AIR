@@ -289,6 +289,13 @@ bool Preview()
 #include "InstrumentRuntimePolish.inl"
 #include "StationRevision.inl"
 #include "StationSpeech.inl"
+#include "StationManual.inl"
+#include "FinaleScene.inl"
+#include "FinaleProgress.inl"
+#include "FinaleUI.inl"
+#include "FinaleGameplay.inl"
+#include "FinaleEnding.inl"
+#include "FinaleVerify.inl"
 #include "VideoSettings.inl"
 class FRadioBuilderModule : public IModuleInterface {
 public:
@@ -324,6 +331,9 @@ public:
   if(Param(TEXT("InstrumentRuntimePolish")))Once([](){InstrumentRuntimePolish::Build();});
   if(Param(TEXT("StationPresentation")))Once([](){StationRevision::Presentation();});
   if(Param(TEXT("StationSpeech")))Once([](){StationRevision::Speech();});
+  if(Param(TEXT("StationManual")))Once([](){StationManual::Apply();});
+  if(Param(TEXT("StoryFinale")))Once([](){StoryFinale::Build();});
+  if(Param(TEXT("StoryFinaleVerify")))Check([](){return FinaleVerify::Tick();});
   if(Param(TEXT("StationInteractionProfile")))FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([](float){return InstrumentRuntimePolish::Profile();}),0.f);
   if(Param(TEXT("StoryReceptionData")))Once([](){StoryPilot::UpdateBriefFrequency();});
   if(Param(TEXT("StoryPilotVerify")))Check([](){return StoryPilotVerify::Tick();});
