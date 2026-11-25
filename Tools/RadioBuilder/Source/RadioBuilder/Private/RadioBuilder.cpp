@@ -284,6 +284,11 @@ bool Preview()
 #include "NightRoom.inl"
 #include "LatestShiftIntegration.inl"
 #include "LatestShiftVerify.inl"
+#include "StoryPilot.inl"
+#include "StoryPilotVerify.inl"
+#include "InstrumentRuntimePolish.inl"
+#include "StationRevision.inl"
+#include "StationSpeech.inl"
 #include "VideoSettings.inl"
 class FRadioBuilderModule : public IModuleInterface {
 public:
@@ -311,6 +316,17 @@ public:
   if(Param(TEXT("NightRoom")))Once([](){NightRoom::Build();});
   if(Param(TEXT("PosterDishFinish")))Once([](){NightRoom::PolishPostersAndDish();});
   if(Param(TEXT("ArtistRadioPanorama")))Once([](){RoomPolish24::RadioBodyFinish();WinterPass::WinterSky();});
+  if(Param(TEXT("StoryNight")))Once([](){NightRoom::DarkenLandscape();});
+  if(Param(TEXT("MoonlightPass")))Once([](){NightRoom::MoonlightPass();});
+  if(Param(TEXT("StoryPilot")))Once([](){StoryPilot::Build();});
+  if(Param(TEXT("StorySecondShift")))Once([](){StoryPilot::BuildSecondShift();});
+  if(Param(TEXT("StorySecondShiftRoutes")))Once([](){StoryPilot::FixSecondShiftRoutes();});
+  if(Param(TEXT("InstrumentRuntimePolish")))Once([](){InstrumentRuntimePolish::Build();});
+  if(Param(TEXT("StationPresentation")))Once([](){StationRevision::Presentation();});
+  if(Param(TEXT("StationSpeech")))Once([](){StationRevision::Speech();});
+  if(Param(TEXT("StationInteractionProfile")))FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([](float){return InstrumentRuntimePolish::Profile();}),0.f);
+  if(Param(TEXT("StoryReceptionData")))Once([](){StoryPilot::UpdateBriefFrequency();});
+  if(Param(TEXT("StoryPilotVerify")))Check([](){return StoryPilotVerify::Tick();});
   if(Param(TEXT("LatestShiftIntegration")))Once([](){LatestShiftIntegration::Build();});
   if(Param(TEXT("LatestShiftVerify")))Check([](){return LatestShiftVerify::Tick();});
   if(Param(TEXT("VideoSettings")))Once([](){VideoSettings::Build();});

@@ -1,3 +1,6 @@
+#include "Components/DirectionalLightComponent.h"
+#include "Engine/DirectionalLight.h"
+
 namespace NightRoom {
 using namespace WinterPass;
 
@@ -146,6 +149,14 @@ void DimExterior(const TCHAR* Path, float Brightness)
  Finish(Surface);
 }
 
+void DarkenLandscape()
+{
+ WinterSky();
+ DimExterior(TEXT("/Game/RoomArt/Winter/M_WinterSnowfield"), .12f);
+ DimExterior(TEXT("/Game/RoomArt/Winter/Terrain005/M_Terrain005Twilight"), .083f);
+ DimExterior(TEXT("/Game/RoomArt/Winter/M_FallingSnow"), .145f);
+}
+
 UMaterial* FogBanks()
 {
  auto* Surface = Material(TEXT("M_NightFogBanks"), true, true);
@@ -167,7 +178,7 @@ float total = 0.0;
                      + .09 * cos(d.x * 9.2 - d.y * 3.7 - Clock * .42);
     total += exp(-3.1 * dot(d, d)) * wisps;
 }
-return saturate(total) * edge * .55;
+return saturate(total) * edge * .38;
 )shader");
  Input(Density, TEXT("UV"), Expression<UMaterialExpressionTextureCoordinate>(Surface));
  Input(Density, TEXT("Clock"), Expression<UMaterialExpressionTime>(Surface));
@@ -188,9 +199,57 @@ return saturate(total) * edge * .55;
  check(FadeDistance);
  FadeDistance->SetPropertyValue_InContainer(Fade, 150.f);
  Surface->Opacity.Connect(0, Fade);
- Surface->EmissiveColor.Connect(0, Color(Surface, FLinearColor(.031f, .042f, .054f)));
+ Surface->EmissiveColor.Connect(0, Color(Surface, FLinearColor(.027f, .034f, .058f)));
  Finish(Surface);
  return Surface;
+}
+
+void MoonlightPass()
+{
+ DarkenLandscape();
+ FogBanks();
+ RoomPolish24::SatellitePaint();
+ const FVector TowardMoon(FMath::Cos(.37) * FMath::Cos(.733), FMath::Cos(.37) * FMath::Sin(.733), FMath::Sin(.37));
+ for (const auto* Path : {TEXT("/Game/StationIntegration/StationIntegrationMap"), TEXT("/Game/RoomIntegration/RoomIntegrationMap")})
+ {
+  check(FEditorFileUtils::LoadMap(FPackageName::LongPackageNameToFilename(Path, FPackageName::GetMapPackageExtension()), false, true));
+  auto* World = GEditor->GetEditorWorldContext().World();
+  ADirectionalLight* Moonlight = nullptr;
+  for (TActorIterator<AActor> It(World); It; ++It)
+  {
+   auto* Actor = *It;
+   const auto Label = Actor->GetActorLabel();
+   if (Label == TEXT("WINTER - moonlight")) Moonlight = CastChecked<ADirectionalLight>(Actor);
+   if (Label == TEXT("ROOM — cold exterior fill") || Label == TEXT("ROOM — window cool light"))
+    CastChecked<ALight>(Actor)->GetLightComponent()->SetIntensity(0.f);
+   if (auto* Prop = Cast<AStaticMeshActor>(Actor))
+   {
+    auto* Surface = Prop->GetStaticMeshComponent();
+    const auto* Model = Surface->GetStaticMesh().Get();
+    if (Model && Model->GetFName() == TEXT("SM_WinterDish"))
+    {
+     Surface->SetLightingChannels(false, true, false);
+     Surface->SetCastShadow(true);
+    }
+   }
+  }
+  if (!Moonlight)
+  {
+   Moonlight = World->SpawnActor<ADirectionalLight>(FVector::ZeroVector, FRotator::ZeroRotator);
+   check(Moonlight);
+   Moonlight->SetActorLabel(TEXT("WINTER - moonlight"));
+  }
+  auto* Light = CastChecked<UDirectionalLightComponent>(Moonlight->GetLightComponent());
+  Light->SetMobility(EComponentMobility::Movable);
+  Moonlight->SetActorRotation((-TowardMoon).Rotation());
+  Light->SetIntensity(2.0f);
+  Light->SetLightColor(FLinearColor(.61f, .72f, 1.f));
+  Light->SetLightingChannels(false, true, false);
+  Light->SetCastShadows(true);
+  Light->SetDynamicShadowDistanceMovableLight(18000.f);
+  check(FEditorFileUtils::SaveLevel(World->PersistentLevel));
+  UE_LOG(LogTemp, Display, TEXT("MOONLIGHT SAVED %s"), Path);
+ }
 }
 
 void Build()
@@ -199,9 +258,7 @@ void Build()
  auto* Station = Paper(TEXT("M_PosterStation"), TEXT("/Game/RoomArt/ArtistFinish/T_PosterStation"));
  auto* Poster = MakePaperPlane(Station);
  Paper(TEXT("M_InspectorSilhouette"), TEXT("/Game/RoomArt/Ending/T_InspectorSilhouette"), true);
- DimExterior(TEXT("/Game/RoomArt/Winter/M_WinterSnowfield"), .35f);
- DimExterior(TEXT("/Game/RoomArt/Winter/M_FallingSnow"), .30f);
- DimExterior(TEXT("/Game/RoomArt/Winter/Terrain005/M_Terrain005Twilight"), .38f);
+ DarkenLandscape();
  auto* Fog = FogBanks();
  auto* Plane = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Plane"));
  check(Plane);

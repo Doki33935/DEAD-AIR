@@ -29,6 +29,14 @@ void ClickSlate(UWidget* Widget)
  Slate.OnMouseDown(Window->GetNativeWindow(), EMouseButtons::Left, Cursor);
  Slate.OnMouseUp(EMouseButtons::Left, Cursor);
 }
+bool DismissStoryIntro(UObject* Manager)
+{
+ const auto* Active = FindFProperty<FBoolProperty>(Manager->GetClass(), TEXT("StoryIntroActive"));
+ if (!Active || !Active->GetPropertyValue_InContainer(Manager)) return false;
+ auto* Menu = CastChecked<UUserWidget>(Obj(Manager, TEXT("View")));
+ CastChecked<UButton>(Menu->GetWidgetFromName(TEXT("StoryIntroContinue")))->OnClicked.Broadcast();
+ return true;
+}
 bool Tick(){
  static bool Requested=false,PrefixSet=false;static int Stage=0,Checks=0,Failed=0;static double Started=FPlatformTime::Seconds(),At=0;static TWeakObjectPtr<AActor> Previous;
  static FString Prefix=FString::Printf(TEXT("DA_UI_QA_%lld"),FDateTime::Now().GetTicks());
@@ -52,7 +60,17 @@ bool Tick(){
  if(Stage==0){Expect(Widget(TEXT("Modal"))->GetParent()==View->WidgetTree->RootWidget,TEXT("Dialog layer covers the viewport independently of the HUD frame"));}
  auto Select=[&](const TCHAR* Suffix){String(M,TEXT("SelectedKey"),Prefix+Suffix);};
  auto Save=[&](const TCHAR* Suffix){Select(Suffix);Run(M,TEXT("CaptureAndSave"));};
- auto Start=[&](){Click(TEXT("SettingsBack"));Previous=M;Click(TEXT("MainNew"));Stage=2;};
+ auto* Background = LoadObject<UMediaPlayer>(nullptr, TEXT("/Game/UI/Media/MP_MenuBackground"));
+ auto CheckBack = [&](bool SlateClick)
+ {
+  const auto Before = Background->GetTime();
+  if (SlateClick) ClickSlate(Widget(TEXT("SettingsBack")));
+  else Click(TEXT("SettingsBack"));
+  const auto After = Background->GetTime();
+  Expect(Background->IsPlaying() && FMath::Abs((After - Before).GetTotalSeconds()) < .25,
+   TEXT("Returning from video settings keeps the current frame and active playback"));
+ };
+ auto Start=[&](){CheckBack(false);Previous=M;Click(TEXT("MainNew"));Stage=2;};
  double Now=FPlatformTime::Seconds();
  if(Stage==0){
   String(M,TEXT("StoragePrefix"),Prefix);Run(M,TEXT("InitializePreferences"));Run(M,TEXT("RefreshSlots"));
@@ -120,7 +138,7 @@ bool Tick(){
   Settings->GetResolutionScaleInformationEx(Normalized, Scale, Min, Max);
   const float Target = 100.f * FMath::Min(float(ExpectedResolution.X)/Desktop.X,float(ExpectedResolution.Y)/Desktop.Y);
   Expect(FMath::IsNearlyEqual(Scale,FMath::Clamp(Target,Min,Max),.2f),TEXT("Fullscreen applies the corresponding 3D resolution scale"));
-  ClickSlate(Widget(TEXT("SettingsBack")));
+  CheckBack(true);
   Expect(Page()==0,TEXT("Slate click at the visible Back button lands after fullscreen resize"));
   At=Now;Stage=121;return true;
  }
@@ -150,6 +168,7 @@ bool Tick(){
   Previous=M;Click(TEXT("MainNew"));Stage=2;return true;
  }
  if(Stage==2&&Previous.Get()!=M&&Flag(M,TEXT("InGame"))){
+  if (DismissStoryIntro(M)) return true;
   AActor* DeckActor=nullptr;for(TActorIterator<AActor> It(W);It;++It)if(It->GetClass()->GetName()==TEXT("BP_TapeDeckIntegrated_C"))DeckActor=*It;Expect(W->GetMapName().Contains(TEXT("StationIntegrationMap"))&&DeckActor,TEXT("New game opens shared workstation with deck"));if(DeckActor){Run(DeckActor,TEXT("InsertTape"));Number(DeckActor,TEXT("PositionSeconds"),5.2);Run(DeckActor,TEXT("DeckFastForward"));}
   auto R=Obj(M,TEXT("Radio"));Expect(R&&!UGameplayStatics::IsGamePaused(W),TEXT("New game reaches playable radio"));Expect(Flag(M,TEXT("AutoAvailable")),TEXT("New game creates valid autosave"));Expect(FMath::IsNearlyEqual(Num(Obj(M,TEXT("Prefs")),TEXT("MasterVolume")),.37,.001),TEXT("Preferences survive level transition"));
   Number(R,TEXT("FineFrequencyKHz"),153450);Number(R,TEXT("Volume"),.73);Number(R,TEXT("Filter"),.42);Bool(R,TEXT("Powered"),true);Run(R,TEXT("RefreshReception"));Run(R,TEXT("UpdatePresentation"));

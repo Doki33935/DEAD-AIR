@@ -1,5 +1,6 @@
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Engine/ExponentialHeightFog.h"
+#include "Materials/MaterialExpressionVertexNormalWS.h"
 
 namespace RoomPolish24
 {
@@ -356,19 +357,20 @@ UMaterial* AtlasMaterial(const TCHAR* Asset, const TCHAR* Atlas, float Relief, f
   Material->Metallic.Expression = nullptr;
   Material->Metallic.Constant = 0;
  }
- else Material->Metallic.Connect(3, ORM);
+ else
+ {
+  auto* PaintMetal = Expression<UMaterialExpressionMultiply>(Material);
+  PaintMetal->A.Connect(3, ORM);
+  PaintMetal->ConstB = .29f;
+  Material->Metallic.Connect(0, PaintMetal);
+ }
  SoftNormal(Material, Sample(TEXT("Normal"), SAMPLERTYPE_Normal), Relief);
  if (ReflectedLight > 0.f)
  {
   auto* Bounce = Expression<UMaterialExpressionCustom>(Material);
   Bounce->OutputType = CMOT_Float3;
   Bounce->Description = TEXT("Minimum reflected light");
-  Bounce->Code = Label ? TEXT("return Albedo * Lift * Mask;") : TEXT(R"shader(
-float sky = saturate(dot(Normal, normalize(float3(-.76, -.34, .53))));
-float snow = saturate(dot(Normal, normalize(float3(.35, .45, -.83))));
-float3 paint = Albedo + .075 * (1.0 - saturate(Albedo * 5.0));
-return paint * (Lift + .16 * sky + .19 * snow) * float3(.88, .96, 1.08);
-)shader");
+  Bounce->Code = Label ? TEXT("return Albedo * Lift * Mask;") : TEXT("return Albedo * Lift * (.28 + .72 * saturate(-SurfaceNormal.z)) * float3(.59, .72, 1.0);");
   Input(Bounce, TEXT("Albedo"), Base);
   Input(Bounce, TEXT("Lift"), Number(Material, ReflectedLight));
   if (Label)
@@ -376,7 +378,7 @@ return paint * (Lift + .16 * sky + .19 * snow) * float3(.88, .96, 1.08);
    Input(Bounce, TEXT("Mask"), ORM);
    Bounce->Inputs.Last().Input.Connect(3, ORM);
   }
-  else Input(Bounce, TEXT("Normal"), Expression<UMaterialExpressionPixelNormalWS>(Material));
+  else Input(Bounce, TEXT("SurfaceNormal"), Expression<UMaterialExpressionVertexNormalWS>(Material));
   Material->EmissiveColor.Connect(0, Bounce);
  }
  WinterPass::Finish(Material);
@@ -385,7 +387,7 @@ return paint * (Lift + .16 * sky + .19 * snow) * float3(.88, .96, 1.08);
 
 UMaterial* SatellitePaint()
 {
- return AtlasMaterial(TEXT("M_SatellitePaint"), TEXT("Satellite"), .46f, .145f, false);
+ return AtlasMaterial(TEXT("M_SatellitePaint"), TEXT("Satellite"), .30f, .071f, false);
 }
 
 void CRTFinish()

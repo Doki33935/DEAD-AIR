@@ -130,7 +130,7 @@ void Build()
   CastChecked<UBorder>(Find(Name))->SetBrushColor(Rule);
  for (const auto* Name : {TEXT("InboxLabel"), TEXT("DocumentTitle")})
   Typography(CastChecked<UTextBlock>(Find(Name)), 20, Cream);
- for (const auto* Name : {TEXT("DocumentBody"), TEXT("JournalBody"), TEXT("RecordsBody")})
+ for (const auto* Name : {TEXT("DocumentBody"), TEXT("JournalBody")})
   Typography(CastChecked<UTextBlock>(Find(Name)), 24, Ink);
 
  // Keep the authored coordinates while rendering the physical screen at 1.5×.

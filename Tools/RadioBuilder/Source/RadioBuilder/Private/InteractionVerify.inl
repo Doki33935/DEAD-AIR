@@ -81,6 +81,7 @@ bool Tick(){
  auto Rig=InteractionAccess::Find(PC,TEXT("BP_DeskWorkstationRig_C"));auto RadioActor=InteractionAccess::Find(PC,TEXT("BP_RadioIntegrated_C"));auto DeckActor=InteractionAccess::Find(PC,TEXT("BP_TapeDeckIntegrated_C"));if(!Rig||!RadioActor||!DeckActor||!Obj(PC,TEXT("View")))return true;
  auto Contract=LoadObject<UBlueprint>(nullptr,TEXT("/Game/Interaction/BPI_Instrument"));auto Mode=[&](){return FindFProperty<FIntProperty>(Rig->GetClass(),TEXT("CameraMode"))->GetPropertyValue_InContainer(Rig);};
  if(Stage==1&&Now>At+3){
+  if (MenuVerify::DismissStoryIntro(Manager)) { At = Now; return true; }
   const auto Stop=FInputBindingManager::Get().FindCommandInContext(TEXT("PlayWorld"),TEXT("StopPlaySession"));
   Expect(Stop&&Stop->GetActiveChord(EMultipleKeyBindingIndex::Primary)->Key==EKeys::Escape&&Stop->GetActiveChord(EMultipleKeyBindingIndex::Primary)->NeedsShift(),TEXT("The editor reserves Shift+Escape for stopping preview"));
   Expect(PC->GetClass()->GetName()==TEXT("BP_OperatorController_C"),TEXT("The game spawns the dedicated mouse interaction controller"));Expect(RadioActor->GetClass()->ImplementsInterface(Contract->GeneratedClass)&&DeckActor->GetClass()->ImplementsInterface(Contract->GeneratedClass),TEXT("Both instruments implement the same contract"));
@@ -103,6 +104,8 @@ bool Tick(){
   Expect(PC->IsInputKeyDown(EKeys::LeftMouseButton)&&Mode()==0&&!Obj(PC,TEXT("ActiveInstrument"))&&!UGameplayStatics::IsGamePaused(W),
          TEXT("Holding LMB on empty space leaves gameplay running and keeps the overview"));
   ViewportButton(W, EKeys::LeftMouseButton, false);
+  Expect(!PC->IsLookInputIgnored() && W->GetGameViewport()->GetMouseCaptureMode() == EMouseCaptureMode::CapturePermanently_IncludingInitialMouseDown,
+   TEXT("Overview keeps permanent mouse capture after an empty LMB press"));
   // Freeze only the overview motion for deterministic trace/input assertions; camera timers still run.
   Rig->SetActorTickEnabled(false);auto View=CastChecked<UChildActorComponent>(Obj(Rig,TEXT("ViewCenter")));auto Body=CastChecked<UStaticMeshComponent>(Obj(RadioActor,TEXT("Radio_Body")));View->SetWorldRotation((Body->Bounds.Origin-View->GetComponentLocation()).Rotation());PC->PlayerCameraManager->UpdateCamera(.016f);InteractionAccess::Gaze(PC);Expect(Obj(PC,TEXT("HoveredInstrument"))==RadioActor,TEXT("Real controller gaze trace selects the radio interface"));
   Expect(FindFProperty<FTextProperty>(PC->GetClass(),TEXT("InstrumentHint"))->GetPropertyValue_InContainer(PC).ToString()==TEXT("ЛКМ - Приблизить"),TEXT("The proximity prompt uses an ASCII hyphen and the requested wording"));
@@ -228,6 +231,8 @@ bool Tick(){
  if(Stage==12&&Now>At+.7){
   ViewportButton(W,EKeys::RightMouseButton,false);
   Expect(Mode()==0&&!Obj(PC,TEXT("ActiveInstrument")),TEXT("RMB through the viewport returns from the monitor"));
+  Expect(!PC->IsLookInputIgnored() && W->GetGameViewport()->GetMouseCaptureMode() == EMouseCaptureMode::CapturePermanently_IncludingInitialMouseDown,
+   TEXT("Returning from the monitor restores the overview mouse input mode"));
   Expect(InteractionAccess::FocusActor(PC,InteractionAccess::Find(W,TEXT("BP_NotebookInstrument_C"))),TEXT("The notebook accepts focus"));
   At=Now;Stage=13;return true;
  }

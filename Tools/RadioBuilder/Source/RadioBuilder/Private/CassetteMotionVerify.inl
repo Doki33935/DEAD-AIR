@@ -15,6 +15,7 @@ bool Tick(){
  if(Stage==0){MenuVerify::String(M,TEXT("StoragePrefix"),Prefix);Run(M,TEXT("InitializePreferences"));Run(M,TEXT("RefreshSlots"));auto B=CastChecked<UButton>(Menu->GetWidgetFromName(TEXT("Slot1")));Expect(B->WidgetStyle.NormalForeground.GetSpecifiedColor().R>.9&&B->WidgetStyle.Normal.TintColor.GetSpecifiedColor().R<.05,TEXT("Save slot has bright text over a dark solid background"));Run(M,TEXT("OpenLoad"));At=Now;Stage=1;return true;}
  if(Stage==1&&Now>At+.25){auto Text=CastChecked<UTextBlock>(Menu->GetWidgetFromName(TEXT("Slot1_Text")))->GetText().ToString();Expect(!Text.Contains(TEXT("·"))&&Text.Contains(TEXT("Слот 1")),TEXT("Empty slot caption has no decorative dots"));Photo(TEXT("slots-empty.png"));Run(M,TEXT("Back"));Run(M,TEXT("StartNewGame"));Stage=2;return true;}
  if(!Rig||!Obj(InteractionAccess::Control(Rig),TEXT("View")))return true;auto D=InteractionAccess::Find(Rig,TEXT("BP_TapeDeckIntegrated_C"));auto Radio=InteractionAccess::Find(Rig,TEXT("BP_RadioIntegrated_C"));auto Tape=CastChecked<AActor>(Obj(D,TEXT("CassetteReference")));
+ if (Stage == 2 && W->GetTimeSeconds() > 1.0 && MenuVerify::DismissStoryIntro(M)) return true;
  auto ReelA=CastChecked<USceneComponent>(Obj(Tape,TEXT("ReelA"))),ReelB=CastChecked<USceneComponent>(Obj(Tape,TEXT("ReelB")));
  auto A=[&](){return ReelA->GetRelativeRotation().Yaw;};auto B=[&](){return ReelB->GetRelativeRotation().Yaw;};
  auto Toggle=[&](){auto Shell=CastChecked<UPrimitiveComponent>(Obj(Tape,TEXT("CassetteShell")));Shell->OnClicked.Broadcast(Shell,EKeys::LeftMouseButton);};

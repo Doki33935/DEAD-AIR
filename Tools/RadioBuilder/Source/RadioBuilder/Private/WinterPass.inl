@@ -135,16 +135,24 @@ float2 uv = float2(frac(azimuth / 6.283185 + 0.58), clamp(0.64 - elevation / 1.5
 float3 clouds = Texture2DSample(Sky, SkySampler, uv).rgb;
 float4 mountains = Texture2DSample(Mountains, MountainsSampler, uv);
 float ridge = smoothstep(0.08, 0.96, mountains.a);
-float3 vista = lerp(clouds * 0.55, mountains.rgb * 0.38, ridge);
+float2 moonXY = float2(atan2(sin(azimuth - 0.733), cos(azimuth - 0.733)) * 0.94, elevation - 0.37);
+float moonDist = length(moonXY) / 0.033;
+float2 moonUV = saturate(0.5 + moonXY * float2(1,-1) / 0.066);
+float4 moon = Texture2DSample(Moon, MoonSampler, moonUV);
+float glow = exp(-2.6 * moonDist) * 0.025;
+float3 sky = lerp(clouds * 0.22 + glow * float3(0.69, 0.66, 1.0), moon.rgb * 0.42,
+                  moon.a * (1.0 - smoothstep(0.92, 1.0, moonDist)));
+float3 vista = lerp(sky, mountains.rgb * 0.13, ridge);
 float drift = sin(azimuth * 19.0 + Clock * 0.13 + sin(azimuth * 7.0) * 1.6) * 0.25 + 0.75;
 float mist = exp(-pow((elevation + 0.025 + 0.022 * sin(azimuth * 13.0)) / 0.065, 2.0));
-return lerp(vista, float3(0.010, 0.018, 0.033), Amount * drift * mist);
+return lerp(vista, float3(0.006, 0.010, 0.023), Amount * drift * mist);
 )shader");
  auto* Amount = Expression<UMaterialExpressionScalarParameter>(M);
  Amount->ParameterName = TEXT("FogAmount");
  Amount->DefaultValue = .48f;
  Input(Sample, TEXT("Sky"), Texture(M, TEXT("/Game/RoomArt/Winter/T_WindowSky")));
  Input(Sample, TEXT("Mountains"), Texture(M, TEXT("/Game/RoomArt/Winter/T_WindowMountains")));
+ Input(Sample, TEXT("Moon"), Texture(M, TEXT("/Game/RoomArt/Winter/T_WindowMoon")));
  Input(Sample, TEXT("Position"), Expression<UMaterialExpressionWorldPosition>(M));
  Input(Sample, TEXT("Clock"), Expression<UMaterialExpressionTime>(M));
  Input(Sample, TEXT("Amount"), Amount);
