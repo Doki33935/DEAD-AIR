@@ -310,6 +310,7 @@ public:
   if(Param(TEXT("RoomPolish24")))Once([](){RoomPolish24::Build();});
   if(Param(TEXT("NightRoom")))Once([](){NightRoom::Build();});
   if(Param(TEXT("PosterDishFinish")))Once([](){NightRoom::PolishPostersAndDish();});
+  if(Param(TEXT("ArtistRadioPanorama")))Once([](){RoomPolish24::RadioBodyFinish();WinterPass::WinterSky();});
   if(Param(TEXT("LatestShiftIntegration")))Once([](){LatestShiftIntegration::Build();});
   if(Param(TEXT("LatestShiftVerify")))Check([](){return LatestShiftVerify::Tick();});
   if(Param(TEXT("VideoSettings")))Once([](){VideoSettings::Build();});

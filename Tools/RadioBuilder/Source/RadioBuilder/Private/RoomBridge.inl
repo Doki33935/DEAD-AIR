@@ -9,7 +9,8 @@ bool Preview(){
  static bool Requested=false,PrefixSet=false;static int Stage=0;static double At=0;static TWeakObjectPtr<ACameraActor> Survey;
  auto Now=FPlatformTime::Seconds();
  if(Stage==99){if(!GEditor->PlayWorld&&Now>At+2){FPlatformMisc::RequestExit(false);return false;}return true;}
- if(!Requested){GetMutableDefault<UEditorPerformanceSettings>()->bThrottleCPUWhenNotForeground=false;FRequestPlaySessionParams P;P.GlobalMapOverride=TEXT("/Game/RoomIntegration/RoomIntegrationMap");GEditor->RequestPlaySession(P);Requested=true;return true;}
+ const bool Station = FParse::Param(FCommandLine::Get(), TEXT("StationPreview"));
+ if(!Requested){GetMutableDefault<UEditorPerformanceSettings>()->bThrottleCPUWhenNotForeground=false;FRequestPlaySessionParams P;P.GlobalMapOverride=Station?TEXT("/Game/StationIntegration/StationIntegrationMap"):TEXT("/Game/RoomIntegration/RoomIntegrationMap");GEditor->RequestPlaySession(P);Requested=true;return true;}
  auto W=GEditor->PlayWorld;if(!W)return true;
  if(!PrefixSet&&W->GetGameInstance()){MenuVerify::String(W->GetGameInstance(),TEXT("StoragePrefix"),FString::Printf(TEXT("DA_ROOM_QA_%lld"),FDateTime::Now().GetTicks()));PrefixSet=true;}
  AActor *Rig=nullptr,*Radio=nullptr,*Deck=nullptr;
@@ -61,7 +62,16 @@ bool Preview(){
   for(TActorIterator<AStaticMeshActor> It(W);It;++It)if(It->GetActorLabel()==TEXT("WINTER — flurries outside both windows"))It->SetActorHiddenInGame(true);
   Survey->SetActorRotation(FRotator(0,32,0));At=Now;Stage=25;return true;
  }
- if(Stage==24&&Now>At+.4){UE_LOG(LogTemp,Display,TEXT("ROOM PREVIEW COMPLETE"));GEditor->RequestEndPlayMap();At=Now;Stage=99;return true;}
+ if(Stage==24&&Now>At+.4&&Station){
+  Survey->SetActorLocation(FVector(310,230,165));
+  Survey->SetActorRotation((FVector(74,56,140)-Survey->GetActorLocation()).Rotation());
+  Survey->GetCameraComponent()->SetFieldOfView(53);
+  At=Now;Stage=28;return true;
+ }
+ if(Stage==28&&Now>At+.4){Shot(TEXT("posters-frame-a.png"));At=Now;Stage=29;return true;}
+ if(Stage==29&&Now>At+.25){Survey->SetActorRotation(Survey->GetActorRotation()+FRotator(.05,.09,0));At=Now;Stage=30;return true;}
+ if(Stage==30&&Now>At+.4){Shot(TEXT("posters-frame-b.png"));At=Now;Stage=31;return true;}
+ if((Stage==24||Stage==31)&&Now>At+.4){UE_LOG(LogTemp,Display,TEXT("ROOM PREVIEW COMPLETE"));GEditor->RequestEndPlayMap();At=Now;Stage=99;return true;}
  if(Stage==25&&Now>At+.7){Shot(TEXT("fog-motion-a.png"));At=Now;Stage=26;return true;}
  if(Stage==26&&Now>At+5){Shot(TEXT("fog-motion-b.png"));At=Now;Stage=27;return true;}
  if(Stage==27&&Now>At+.35){UE_LOG(LogTemp,Display,TEXT("ROOM PREVIEW COMPLETE"));GEditor->RequestEndPlayMap();At=Now;Stage=99;return true;}

@@ -198,9 +198,10 @@ void SoftNormal(UMaterial* Material, UMaterialExpression* Detail, float Strength
  Material->Normal.Connect(0, Normal);
 }
 
-void RadioMaterials()
+void RadioBodyFinish()
 {
  auto* Body = LoadObject<UMaterial>(nullptr, TEXT("/Game/Art/Radio/Finish/M_RadioTextured"));
+ check(Body);
  auto Sample = [Body](const TCHAR* Role, EMaterialSamplerType Sampler)
  {
   const auto Path = FString(WinterPass::ArtistFolder) + TEXT("T_Radio") + Role;
@@ -211,22 +212,21 @@ void RadioMaterials()
     return Existing;
   return WinterPass::AtlasSample(Body, TEXT("Radio"), Role, Sampler);
  };
- auto* Paint = ExistingFinish(Body, Body->BaseColor.Expression, TEXT("Charcoal enamel with readable markings"),
-  TEXT(R"shader(
-float luminance = dot(Atlas, float3(0.2126, 0.7152, 0.0722));
-float3 enamel = float3(0.047, 0.054, 0.061) + 0.033 * (luminance - 0.055);
-return lerp(enamel, Atlas * 1.10, smoothstep(0.18, 0.50, luminance));
-)shader"), CMOT_Float3);
- if (Paint->Inputs.IsEmpty()) Input(Paint, TEXT("Atlas"), Sample(TEXT("Albedo"), SAMPLERTYPE_Color));
- Body->BaseColor.Connect(0, Paint);
- SoftNormal(Body, Sample(TEXT("Normal"), SAMPLERTYPE_Normal), .14f);
- auto* Roughness = ExistingFinish(Body, Body->Roughness.Expression, TEXT("Even satin enamel"),
-  TEXT("return lerp(0.55, 0.77, saturate(Original));"), CMOT_Float1);
- if (Roughness->Inputs.IsEmpty()) Input(Roughness, TEXT("Original"), Sample(TEXT("Roughness"), SAMPLERTYPE_Masks));
- Body->Roughness.Connect(0, Roughness);
- Body->Specular.Connect(0, Number(Body, .30f));
+ auto* Packed = Sample(TEXT("ORM"), SAMPLERTYPE_Masks);
+ auto* Albedo = Sample(TEXT("Albedo"), SAMPLERTYPE_Color);
+ if (auto* OldPaint = Cast<UMaterialExpressionCustom>(Body->BaseColor.Expression)) Body->Expressions.Remove(OldPaint);
+ if (auto* OldRoughness = Cast<UMaterialExpressionCustom>(Body->Roughness.Expression)) Body->Expressions.Remove(OldRoughness);
+ Body->BaseColor.Connect(0, Albedo);
+ Body->AmbientOcclusion.Connect(1, Packed);
+ Body->Roughness.Connect(2, Packed);
+ Body->Metallic.Connect(3, Packed);
+ SoftNormal(Body, Sample(TEXT("Normal"), SAMPLERTYPE_Normal), .22f);
  WinterPass::Finish(Body);
+}
 
+void RadioMaterials()
+{
+ RadioBodyFinish();
  auto* Knobs = WinterPass::Material(TEXT("M_RadioKnobsArtist"), false, false, WinterPass::ArtistFolder);
  auto* Plastic = Expression<UMaterialExpressionCustom>(Knobs);
  Plastic->Description = TEXT("Molded dark plastic and ivory position index");

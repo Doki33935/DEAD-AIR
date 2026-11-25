@@ -199,7 +199,6 @@ void Build()
  auto* Station = Paper(TEXT("M_PosterStation"), TEXT("/Game/RoomArt/ArtistFinish/T_PosterStation"));
  auto* Poster = MakePaperPlane(Station);
  Paper(TEXT("M_InspectorSilhouette"), TEXT("/Game/RoomArt/Ending/T_InspectorSilhouette"), true);
- DimExterior(TEXT("/Game/RoomArt/Winter/M_WinterExterior"), .35f);
  DimExterior(TEXT("/Game/RoomArt/Winter/M_WinterSnowfield"), .35f);
  DimExterior(TEXT("/Game/RoomArt/Winter/M_FallingSnow"), .30f);
  DimExterior(TEXT("/Game/RoomArt/Winter/Terrain005/M_Terrain005Twilight"), .38f);

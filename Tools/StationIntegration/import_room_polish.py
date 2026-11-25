@@ -60,4 +60,5 @@ def build():
     unreal.log("ROOM POLISH IMPORT COMPLETE")
 
 
-build()
+if __name__ == "__main__":
+    build()
