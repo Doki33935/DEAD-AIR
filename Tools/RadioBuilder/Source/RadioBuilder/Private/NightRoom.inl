@@ -1,6 +1,8 @@
 namespace NightRoom {
 using namespace WinterPass;
 
+constexpr float PaperOverscan = .04f;
+
 UMaterial* Paper(const TCHAR* Name, const TCHAR* TexturePath, bool Silhouette = false)
 {
  auto* Surface = Material(Name, Silhouette, false,
@@ -16,8 +18,23 @@ UMaterial* Paper(const TCHAR* Name, const TCHAR* TexturePath, bool Silhouette = 
  }
  else
  {
+  Surface->TwoSided = true;
+  Surface->BlendMode = BLEND_Translucent;
+  Surface->TranslucencyLightingMode = TLM_SurfacePerPixelLighting;
+  Print->SamplerSource = SSM_Clamp_WorldGroupSettings;
   Surface->BaseColor.Connect(0, Print);
   Surface->Roughness.Connect(0, Number(Surface, .85f));
+  auto* Coverage = Expression<UMaterialExpressionCustom>(Surface);
+  Coverage->Description = TEXT("Antialiased paper edge");
+  Coverage->OutputType = CMOT_Float1;
+  Coverage->Code = TEXT(R"shader(
+float2 edge = min(UV, 1.0 - UV);
+float2 pixel = max(fwidth(UV), 0.0001);
+float2 coverage = saturate(edge / pixel + 0.5);
+return coverage.x * coverage.y;
+)shader");
+  Input(Coverage, TEXT("UV"), Expression<UMaterialExpressionTextureCoordinate>(Surface));
+  Surface->Opacity.Connect(0, Coverage);
   auto* ReflectedLight = Expression<UMaterialExpressionMultiply>(Surface);
   ReflectedLight->A.Connect(0, Print);
   ReflectedLight->ConstB = .019f;
@@ -25,6 +42,92 @@ UMaterial* Paper(const TCHAR* Name, const TCHAR* TexturePath, bool Silhouette = 
  }
  Finish(Surface);
  return Surface;
+}
+
+UStaticMesh* MakePaperPlane(UMaterial* Surface)
+{
+ auto* Framed = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/FreeFurniturePack/Meshes/SM_Picture"));
+ check(Framed);
+ auto* Original = Framed->GetMeshDescription(0);
+ check(Original && Framed->GetStaticMaterials().Num() == 2);
+ FStaticMeshConstAttributes Source(*Original);
+ const auto& PrintSlot = Framed->GetStaticMaterials()[1];
+ FBox PrintBounds(ForceInit);
+ for (const auto Polygon : Original->Polygons().GetElementIDs())
+ {
+  const auto Name = Source.GetPolygonGroupMaterialSlotNames()[Original->GetPolygonPolygonGroup(Polygon)];
+  if (Name != PrintSlot.MaterialSlotName && Name != PrintSlot.ImportedMaterialSlotName) continue;
+  for (const auto Vertex : Original->GetPolygonVertices(Polygon))
+   PrintBounds += FVector(Source.GetVertexPositions()[Vertex]);
+ }
+ check(PrintBounds.IsValid && PrintBounds.GetSize().X > 0.f && PrintBounds.GetSize().Z > 0.f);
+
+ FMeshDescription Description;
+ FStaticMeshAttributes Attributes(Description);
+ Attributes.Register();
+ auto Positions = Attributes.GetVertexPositions();
+ auto UVs = Attributes.GetVertexInstanceUVs();
+ const auto Group = Description.CreatePolygonGroup();
+ const FName PaperSlot(TEXT("Paper"));
+ Attributes.GetPolygonGroupMaterialSlotNames()[Group] = PaperSlot;
+ const auto Margin = PrintBounds.GetSize() * PaperOverscan;
+ const auto Min = PrintBounds.Min - Margin;
+ const auto Max = PrintBounds.Max + Margin;
+ const float Front = float(PrintBounds.Max.Y) + .65f;
+ const FVector3f Corners[] = {{float(Min.X), Front, float(Min.Z)}, {float(Max.X), Front, float(Min.Z)},
+                             {float(Max.X), Front, float(Max.Z)}, {float(Min.X), Front, float(Max.Z)}};
+ const float Low = -PaperOverscan;
+ const float High = 1.f + PaperOverscan;
+ const FVector2f Coordinates[] = {{Low, High}, {High, High}, {High, Low}, {Low, Low}};
+ FVertexInstanceID Vertices[4];
+ for (int32 Index = 0; Index < 4; ++Index)
+ {
+  const auto Vertex = Description.CreateVertex();
+  Positions[Vertex] = Corners[Index];
+  Vertices[Index] = Description.CreateVertexInstance(Vertex);
+  UVs.Set(Vertices[Index], 0, Coordinates[Index]);
+ }
+ const FVertexInstanceID First[] = {Vertices[0], Vertices[1], Vertices[2]};
+ const FVertexInstanceID Second[] = {Vertices[0], Vertices[2], Vertices[3]};
+ Description.CreateTriangle(Group, First);
+ Description.CreateTriangle(Group, Second);
+ UE_LOG(LogTemp, Display, TEXT("POSTER PRINT BOUNDS %s"), *PrintBounds.ToString());
+ return SaveExteriorMesh(TEXT("SM_PosterPaper"), MoveTemp(Description), Surface, ArtistFolder, PaperSlot);
+}
+
+void SetPosters(UWorld* World, UStaticMesh* Plane, UMaterial* Calendar, UMaterial* Station)
+{
+ int32 PosterCount = 0;
+ for (TActorIterator<AStaticMeshActor> It(World); It; ++It)
+ {
+  const auto Label = It->GetActorLabel();
+  if (Label != TEXT("ROOM — Picture") && Label != TEXT("ROOM — Picture2")) continue;
+  auto* Picture = It->GetStaticMeshComponent();
+  Picture->Modify();
+  Picture->EmptyOverrideMaterials();
+  Picture->SetStaticMesh(Plane);
+  Picture->SetMaterial(0, Label.EndsWith(TEXT("2")) ? Calendar : Station);
+  Picture->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+  Picture->SetCastShadow(false);
+  ++PosterCount;
+ }
+ check(PosterCount == 2);
+}
+
+void PolishPostersAndDish()
+{
+ auto* Calendar = Paper(TEXT("M_PosterCalendar"), TEXT("/Game/RoomArt/ArtistFinish/T_PosterCalendar"));
+ auto* Station = Paper(TEXT("M_PosterStation"), TEXT("/Game/RoomArt/ArtistFinish/T_PosterStation"));
+ auto* Plane = MakePaperPlane(Station);
+ RoomPolish24::SatellitePaint();
+ for (const auto* Path : {TEXT("/Game/StationIntegration/StationIntegrationMap"), TEXT("/Game/RoomIntegration/RoomIntegrationMap")})
+ {
+  check(FEditorFileUtils::LoadMap(FPackageName::LongPackageNameToFilename(Path, FPackageName::GetMapPackageExtension()), false, true));
+  auto* World = GEditor->GetEditorWorldContext().World();
+  SetPosters(World, Plane, Calendar, Station);
+  check(FEditorFileUtils::SaveLevel(World->PersistentLevel));
+  UE_LOG(LogTemp, Display, TEXT("POSTERS AND DISH SAVED %s"), Path);
+ }
 }
 
 void DimExterior(const TCHAR* Path, float Brightness)
@@ -94,6 +197,7 @@ void Build()
 {
  auto* Calendar = Paper(TEXT("M_PosterCalendar"), TEXT("/Game/RoomArt/ArtistFinish/T_PosterCalendar"));
  auto* Station = Paper(TEXT("M_PosterStation"), TEXT("/Game/RoomArt/ArtistFinish/T_PosterStation"));
+ auto* Poster = MakePaperPlane(Station);
  Paper(TEXT("M_InspectorSilhouette"), TEXT("/Game/RoomArt/Ending/T_InspectorSilhouette"), true);
  DimExterior(TEXT("/Game/RoomArt/Winter/M_WinterExterior"), .35f);
  DimExterior(TEXT("/Game/RoomArt/Winter/M_WinterSnowfield"), .35f);
@@ -106,31 +210,16 @@ void Build()
  {
   check(FEditorFileUtils::LoadMap(FPackageName::LongPackageNameToFilename(Path, FPackageName::GetMapPackageExtension()), false, true));
   auto* World = GEditor->GetEditorWorldContext().World();
-  int32 Posters = 0;
+  SetPosters(World, Poster, Calendar, Station);
   for (TActorIterator<AActor> It(World); It; ++It)
   {
    auto* Actor = *It;
    const auto Label = Actor->GetActorLabel();
-   if (Label == TEXT("ROOM — Picture2") || Label == TEXT("ROOM — Picture"))
-   {
-    const bool Large = Label.EndsWith(TEXT("2"));
-    auto* Picture = CastChecked<AStaticMeshActor>(Actor)->GetStaticMeshComponent();
-    check(Picture->GetNumMaterials() == 2);
-    Picture->SetMaterial(1, Large ? Calendar : Station);
-    if (Large)
-    {
-     auto Size = Actor->GetActorScale3D();
-     Size.X = Size.Z * (888.0 / 1254.0);
-     Actor->SetActorScale3D(Size);
-    }
-    ++Posters;
-   }
    if (Label == TEXT("ROOM — cold exterior fill") || Label == TEXT("ROOM — window cool light"))
     CastChecked<ALight>(Actor)->GetLightComponent()->SetIntensity(Label.Contains(TEXT("exterior")) ? .012f : .003f);
    if (auto* Haze = Cast<AExponentialHeightFog>(Actor))
     Haze->GetComponent()->SetFogDensity(.009f);
   }
-  check(Posters == 2);
   const FVector Up = FVector::UpVector;
   const auto Front = FRotationMatrix::MakeFromXY(FVector(0, 1, 0), Up).Rotator();
   const auto Side = FRotationMatrix::MakeFromXY(FVector(1, 0, 0), Up).Rotator();

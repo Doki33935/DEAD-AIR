@@ -307,6 +307,7 @@ public:
   if(Param(TEXT("CRTGlassFinish")))Once([](){CRTGlass::Build();});
   if(Param(TEXT("RoomPolish24")))Once([](){RoomPolish24::Build();});
   if(Param(TEXT("NightRoom")))Once([](){NightRoom::Build();});
+  if(Param(TEXT("PosterDishFinish")))Once([](){NightRoom::PolishPostersAndDish();});
   if(Param(TEXT("VideoSettings")))Once([](){VideoSettings::Build();});
   if(Param(TEXT("RepairInstrumentInput")))Once([](){RoomPolish24::InputCapture();RoomPolish24::FitRadioHitboxes();});
   if(Param(TEXT("MenuPosterFinish")))Once([](){RoomPolish24::MenuPoster();});

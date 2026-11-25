@@ -363,7 +363,12 @@ UMaterial* AtlasMaterial(const TCHAR* Asset, const TCHAR* Atlas, float Relief, f
   auto* Bounce = Expression<UMaterialExpressionCustom>(Material);
   Bounce->OutputType = CMOT_Float3;
   Bounce->Description = TEXT("Minimum reflected light");
-  Bounce->Code = Label ? TEXT("return Albedo * Lift * Mask;") : TEXT("return Albedo * Lift;");
+  Bounce->Code = Label ? TEXT("return Albedo * Lift * Mask;") : TEXT(R"shader(
+float sky = saturate(dot(Normal, normalize(float3(-.76, -.34, .53))));
+float snow = saturate(dot(Normal, normalize(float3(.35, .45, -.83))));
+float3 paint = Albedo + .075 * (1.0 - saturate(Albedo * 5.0));
+return paint * (Lift + .16 * sky + .19 * snow) * float3(.88, .96, 1.08);
+)shader");
   Input(Bounce, TEXT("Albedo"), Base);
   Input(Bounce, TEXT("Lift"), Number(Material, ReflectedLight));
   if (Label)
@@ -371,10 +376,16 @@ UMaterial* AtlasMaterial(const TCHAR* Asset, const TCHAR* Atlas, float Relief, f
    Input(Bounce, TEXT("Mask"), ORM);
    Bounce->Inputs.Last().Input.Connect(3, ORM);
   }
+  else Input(Bounce, TEXT("Normal"), Expression<UMaterialExpressionPixelNormalWS>(Material));
   Material->EmissiveColor.Connect(0, Bounce);
  }
  WinterPass::Finish(Material);
  return Material;
+}
+
+UMaterial* SatellitePaint()
+{
+ return AtlasMaterial(TEXT("M_SatellitePaint"), TEXT("Satellite"), .46f, .145f, false);
 }
 
 void CRTFinish()
@@ -487,7 +498,7 @@ void Build()
  RadioMaterials();
  CRTFinish();
  auto* Box = AtlasMaterial(TEXT("M_Box07"), TEXT("Box07"), .40f, .13f, true);
- auto* Satellite = AtlasMaterial(TEXT("M_SatellitePaint"), TEXT("Satellite"), .46f, .033f, false);
+ auto* Satellite = SatellitePaint();
  auto* Dish = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/RoomArt/Winter/SM_WinterDish"));
  ArtistFinish::ApplyUV(Dish, TEXT("Satellite"), nullptr, FPaths::ProjectSavedDir() / TEXT("Polish24/Sources/SatelliteAtlas.tsv"));
  Room(TEXT("/Game/StationIntegration/StationIntegrationMap"), Box, Satellite, true);

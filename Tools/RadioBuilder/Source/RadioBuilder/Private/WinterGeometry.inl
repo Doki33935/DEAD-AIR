@@ -1,7 +1,8 @@
 // Included inside WinterPass. The exterior meshes are authored in centimetres.
-UStaticMesh* SaveExteriorMesh(const TCHAR* Name, FMeshDescription&& Description, UMaterialInterface* Surface)
+UStaticMesh* SaveExteriorMesh(const TCHAR* Name, FMeshDescription&& Description, UMaterialInterface* Surface,
+                             const TCHAR* Folder = FinishFolder, FName Slot = TEXT("Exterior"))
 {
- const FString Path = FString(FinishFolder) + Name;
+ const FString Path = FString(Folder) + Name;
  auto* Mesh = LoadObject<UStaticMesh>(nullptr, *Path);
  if (!Mesh)
  {
@@ -9,7 +10,7 @@ UStaticMesh* SaveExteriorMesh(const TCHAR* Name, FMeshDescription&& Description,
   Mesh->AddSourceModel();
   FAssetRegistryModule::AssetCreated(Mesh);
  }
- Mesh->GetStaticMaterials() = {FStaticMaterial(Surface, TEXT("Exterior"))};
+ Mesh->GetStaticMaterials() = {FStaticMaterial(Surface, Slot)};
  Mesh->CreateMeshDescription(0, MoveTemp(Description));
  Mesh->CommitMeshDescription(0);
  auto& Settings = Mesh->GetSourceModel(0).BuildSettings;
