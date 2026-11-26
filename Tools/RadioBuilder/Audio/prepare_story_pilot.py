@@ -32,6 +32,39 @@ def mix(parts):
     return np.concatenate([silence(part) if isinstance(part, (int, float)) else part for part in parts])
 
 
+def tape_transport(samples, rng):
+    index = np.arange(samples.size, dtype=np.float64)
+    seconds = index / RATE
+    # Slow capstan drift and faster flutter with no change in the nominal length.
+    motion = index + 25 * np.sin(2 * np.pi * .68 * seconds) + 4 * np.sin(2 * np.pi * 7.1 * seconds)
+    playback = np.interp(motion, index, samples)
+    hiss = rng.normal(0, .0024, samples.size)
+    hiss[1:] -= .58 * hiss[:-1].copy()
+    motor = .0015 * np.sin(2 * np.pi * 86 * seconds)
+    return envelope((playback * .94 + hiss + motor).astype(np.float32), .05)
+
+
+def night_dictation(voice):
+    speech = mix([.85, voice, 1.6])
+    time = np.arange(speech.size) / RATE
+    # The low carrier gathers behind the actual words, then cuts at the relay click.
+    rise = np.interp(time, [0., .65, 2.5, 8.0, time[-1] - .55, time[-1]],
+                     [0., .18, .3, .59, 1., 0.])
+    carrier = (.023 * np.sin(2 * np.pi * 71 * time)
+               + .011 * np.sin(2 * np.pi * 76.3 * time)
+               + .007 * np.sin(2 * np.pi * (153 * time + .44 * time ** 2)))
+    flutter = 1 - .055 * np.sin(2 * np.pi * 4.7 * time) ** 2
+    result = speech * flutter * .91 + carrier * rise
+    rng = np.random.default_rng(1999)
+    for start, gain in ((.16, .055), (.57, .028), (time[-1] - .7, .085)):
+        i = round(start * RATE)
+        length = round(.155 * RATE)
+        t = np.arange(length) / RATE
+        transient = (.7 * np.sin(2 * np.pi * 188 * t) + .3 * rng.uniform(-1, 1, length))
+        result[i:i + length] += transient * gain * np.exp(-33 * t)
+    return envelope(result.astype(np.float32), .06)
+
+
 def prepare(inbox, output, ffmpeg):
     output.mkdir(parents=True, exist_ok=True)
 
@@ -89,8 +122,9 @@ def prepare(inbox, output, ffmpeg):
             print(f'T1 caption\t{role}\t{elapsed:.3f}\t{elapsed + duration:.3f}')
         elapsed += duration
     tape = mix([part for _, part in t1_parts])
-    save('TapeT1Forward', tape)
-    save('TapeT1Reverse', tape[::-1])
+    playback_tape = np.random.default_rng(1999)
+    save('TapeT1Forward', tape_transport(tape, playback_tape))
+    save('TapeT1Reverse', tape_transport(tape[::-1], playback_tape))
     first = voice('SOS_Climber1_A', -3)
     time = np.arange(len(first)) / RATE
     first *= 10 ** (np.interp(time, [2.68, 2.83, 3.38, 3.53], [0, -3, -3, 0]) / 20)
@@ -98,7 +132,7 @@ def prepare(inbox, output, ffmpeg):
     save('ClimberSOS', sos)
     save('ThoughtT1', voice('THOUGHTS_1', -1))
     save('ThoughtSOS', voice('THOUGHTS_2', -1))
-    tx = mix([.85, voice('NightSpeech', -2), 1.6])
+    tx = night_dictation(voice('NightSpeech', -2))
     save('NightTX', tx)
     save('NightTXReverse', tx[::-1])
     save('ThoughtTX', voice('THOUGHTS_3', -1))

@@ -297,6 +297,63 @@ bool Preview()
 #include "FinaleGameplay.inl"
 #include "FinaleEnding.inl"
 #include "FinaleVerify.inl"
+#include "StationLiveRevision.inl"
+#include "StationTapeRevision.inl"
+#include "StationNightRevision.inl"
+#include "StationStoryRevision.inl"
+#include "StationPresentationRevision.inl"
+#include "StationPhysicalTapes.inl"
+#include "StationDishAim.inl"
+
+namespace StationPlayerFeedback {
+void Apply()
+{
+ using namespace StoryPilot;
+ const FStoryAssets S;
+ if (Graph(S.Manager, TEXT("RefreshMailBadge")))
+ {
+  auto* Label = StationBuild::SCS(S.Cassette, TEXT("CassetteLabel"));
+  if (!CastChecked<USceneComponent>(Label->ComponentTemplate)->GetRelativeRotation().Equals(StationPhysicalTapes::LabelRotation))
+  {
+   StationPhysicalTapes::LabelComponent(S);
+   StationPhysicalTapes::FitTrays(S);
+   Compile(S.Deck);
+   Save(S.Cassette);
+   Save(S.Deck);
+  }
+  auto* Hint = CastChecked<UTextBlock>(S.Menu->WidgetTree->FindWidget(TEXT("StoryStartComputer")));
+  if (Hint->GetText().ToString() != StationPresentationRevision::ComputerHint)
+  {
+   Hint->SetText(FText::FromString(StationPresentationRevision::ComputerHint));
+   Compile(S.Menu);
+   Save(S.Menu);
+  }
+  return;
+ }
+ const TArray<UBlueprint*> Assets{S.Cassette, S.Deck, S.Controller, S.Menu, S.Screen, S.Manager};
+ TMap<FString, FString> Prior;
+ for (auto* BP : Assets)
+ {
+  TArray<UEdGraph*> Graphs;
+  BP->GetAllGraphs(Graphs);
+  for (auto* G : Graphs) Prior.Add(G->GetPathName(), StoryBlueprintLayout::Logic(*G));
+ }
+ StationPresentationRevision::MonitorExit(S);
+ StationPresentationRevision::MailBadge(S);
+ StationPresentationRevision::NightReaction(S);
+ StationPhysicalTapes::Apply(S);
+ for (auto* BP : Assets) Compile(BP);
+ for (auto* BP : Assets)
+ {
+  TArray<UEdGraph*> Graphs;
+  BP->GetAllGraphs(Graphs);
+  for (auto* G : Graphs)
+   if (Prior.FindRef(G->GetPathName()) != StoryBlueprintLayout::Logic(*G)) BlueprintReadability::Layout(*G, true);
+  Save(BP);
+ }
+ UE_LOG(LogTemp, Display, TEXT("STATION PLAYER FEEDBACK COMPLETE"));
+}
+}
 #include "VideoSettings.inl"
 class FRadioBuilderModule : public IModuleInterface {
 public:
@@ -335,6 +392,8 @@ public:
   if(Param(TEXT("StationManual")))Once([](){StationManual::Apply();});
   if(Param(TEXT("StoryFinale")))Once([](){StoryFinale::Build();});
   if(Param(TEXT("StoryFinaleVerify")))Check([](){return FinaleVerify::Tick();});
+  if(Param(TEXT("StationStoryRevision")))Once([](){StationStoryRevision::Apply();});
+  if(Param(TEXT("StationPlayerFeedback")))Once([](){StationPlayerFeedback::Apply(); StationDishAim::Apply();});
   if(Param(TEXT("StationInteractionProfile")))FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([](float){return InstrumentRuntimePolish::Profile();}),0.f);
   if(Param(TEXT("StoryReceptionData")))Once([](){StoryPilot::UpdateBriefFrequency();});
   if(Param(TEXT("StoryPilotVerify")))Check([](){return StoryPilotVerify::Tick();});

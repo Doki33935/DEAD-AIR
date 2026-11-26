@@ -65,6 +65,9 @@ bool Tick()
  auto* Screen = CastChecked<UWidgetComponent>(Obj(Monitor, TEXT("Actor_widget")));
  auto* Terminal = Screen->GetUserWidgetObject();
  auto* Dish = Cast<AActor>(Obj(Scene, TEXT("Dish")));
+ auto* Reflector = Scene->GetClass()->FindPropertyByName(TEXT("DishReflector")) ?
+   Cast<UStaticMeshComponent>(Obj(Scene, TEXT("DishReflector"))) : nullptr;
+ auto* Pedestal = Reflector ? CastChecked<UStaticMeshComponent>(Obj(Scene, TEXT("DishPedestal"))) : nullptr;
  auto* Inspector = CastChecked<UStaticMeshComponent>(Obj(Scene, TEXT("Inspector")));
  if (!Terminal || !Dish) { Expect(false, TEXT("The final-act scene found the authored dish and terminal")); Finish(); return true; }
  auto Press = [](UObject* Actor, const TCHAR* Part)
@@ -95,8 +98,12 @@ bool Tick()
   FindFProperty<FIntProperty>(Manager->GetClass(), TEXT("StorySOSDecision"))->SetPropertyValue_InContainer(Manager, Good ? 2 : 3);
   Bool(Manager, TEXT("StoryDispatch"), ApprovedDelegation);
   Bool(Manager, TEXT("StoryTXActive"), true);
+  if (Manager->FindFunction(TEXT("WatchSOSTuning")))
+   Expect(CastChecked<UPrimitiveComponent>(Obj(Scene, TEXT("BoxHit")))->GetCollisionEnabled() == ECollisionEnabled::NoCollision,
+    TEXT("Box 07 cannot be selected before the night dictation ends"));
   Bool(Manager, TEXT("StoryTXReady"), true);
   Bool(Manager, TEXT("StoryTXCaptured"), true);
+  Run(Control, TEXT("ApplyInstrumentStates"));
   Run(Manager, TEXT("CloseFinalReport"));
   Expect(!Story(TEXT("FinaleReportClosed")), TEXT("The report cannot close before T2 is heard"));
   if (!Good || ApprovedDelegation)
@@ -134,6 +141,17 @@ bool Tick()
   return true;
  case 4:
   if (Now < At + .75) return true;
+  if (Deck->FindFunction(TEXT("SpawnPhysicalT2")))
+  {
+   auto* T2 = Cast<AActor>(Obj(Deck, TEXT("StoryPhysicalT2")));
+   Expect(T2 && T2->GetRootComponent()->GetAttachParent() == Obj(Deck, TEXT("ThirdCassetteTray")) &&
+    CastChecked<UTextRenderComponent>(Obj(T2, TEXT("CassetteLabel")))->Text.ToString() == TEXT("T2") &&
+    !Terminal->GetWidgetFromName(TEXT("FinaleSelectTape")),
+    TEXT("Collecting the box pickup places a labelled T2 actor at its own physical tray"));
+   Expect(InteractionAccess::FocusActor(World, Deck), TEXT("The physical deck is accessible after picking up T2"));
+   Next(52);
+   return true;
+  }
   Expect(InteractionAccess::FocusActor(World, Monitor), TEXT("The operator can open the terminal with T2 found"));
   Next(5);
   return true;
@@ -155,7 +173,14 @@ bool Tick()
   return true;
  case 52:
   if (Now < At + .75) return true;
-  Press(Obj(Deck, TEXT("CassetteReference")), TEXT("CassetteShell"));
+  {
+   const bool Physical = Deck->FindFunction(TEXT("SpawnPhysicalT2")) != nullptr;
+   auto* Tape = Obj(Deck, Physical ? TEXT("StoryPhysicalT2") : TEXT("CassetteReference"));
+   Press(Tape, TEXT("CassetteShell"));
+   if (Physical) Expect(Obj(Deck, TEXT("CassetteReference")) == Tape && Story(TEXT("FinaleT2Selected")),
+    TEXT("Clicking the T2 shell selects the actual actor and its program"));
+   Shot(TEXT("cassette-t2.png"), true);
+  }
   Next(53);
   return true;
  case 53:
@@ -208,6 +233,9 @@ bool Tick()
    auto* Receiver = CastChecked<UAudioComponent>(Obj(Radio, TEXT("ReceiverAudio")));
    Expect(Story(TEXT("FinaleThreatPlayed")) && Receiver->Sound && Receiver->Sound->GetFName() == TEXT("SW_OffWarning"),
     TEXT("Approaching the radio plays the one-shot warning"));
+   if (Manager->FindFunction(TEXT("WatchSOSTuning")))
+    Expect(CastChecked<USoundWave>(Receiver->Sound)->Volume >= 2.5f && Receiver->VolumeMultiplier >= .33f,
+     TEXT("The final warning has its own stronger gain"));
    Press(Radio, TEXT("Click_Power"));
    Expect(Story(TEXT("FinaleRadioOff")) && !Receiver->IsPlaying() && !Flag(Radio, TEXT("Powered")),
     TEXT("Clicking physical OFF cuts the radio speech immediately"));
@@ -222,8 +250,10 @@ bool Tick()
   Expect(Inspector->IsVisible() == Good, TEXT("Only the good ending shows the supplied inspector silhouette"));
   if (!Good)
   {
-   const auto Delta = FMath::Abs(FMath::FindDeltaAngleDegrees(InitialDish.Yaw, Dish->GetActorRotation().Yaw));
-   Expect(Delta > 1. && Delta < 38., TEXT("Dish is visibly between its starting and final yaw during the turn"));
+   const auto Angle = Reflector ? Reflector->GetComponentRotation() : Dish->GetActorRotation();
+   const auto Delta = FMath::Abs(FMath::FindDeltaAngleDegrees(InitialDish.Yaw, Angle.Yaw));
+   Expect(Delta > 1. && Delta < 48. && (!Reflector || FMath::Abs(Angle.Pitch - InitialDish.Pitch) > 1.),
+    TEXT("The moving reflector visibly turns and tilts partway through the animation"));
   }
   Shot(Good ? TEXT("inspector-window.png") : TEXT("dish-turning.png"));
   Next(12);
@@ -235,8 +265,18 @@ bool Tick()
    Expect(Story(TEXT("FinaleCompleted")) && HUD->GetWidgetFromName(TEXT("FinaleEndLayer"))->IsVisible() &&
     CastChecked<UTextBlock>(HUD->GetWidgetFromName(TEXT("FinaleTitle")))->GetText().ToString() == Expected,
     TEXT("The matching ending explanation appears on a black screen"));
-   const auto Delta = FMath::Abs(FMath::FindDeltaAngleDegrees(InitialDish.Yaw, Dish->GetActorRotation().Yaw));
+   const auto Angle = Reflector && !Good ? Reflector->GetComponentRotation() : Dish->GetActorRotation();
+   const auto Delta = FMath::Abs(FMath::FindDeltaAngleDegrees(InitialDish.Yaw, Angle.Yaw));
    Expect(Good ? Delta < .1 : Delta > 30., TEXT("Only the bad ending rotates the dish toward the station"));
+   if (Reflector && !Good)
+   {
+    auto* Original = CastChecked<AStaticMeshActor>(Dish)->GetStaticMeshComponent();
+    const auto Direction = Reflector->GetComponentTransform().TransformVector(FVector(-.54, 0, .84)).GetSafeNormal();
+    const auto ToHouse = (FVector(450, 330, 150) - Reflector->GetComponentLocation()).GetSafeNormal();
+    Expect((Direction | ToHouse) > .999 && Angle.Pitch > 40., TEXT("Reflector normal points at the station in both axes"));
+    Expect(Pedestal->IsVisible() && Pedestal->GetComponentTransform().Equals(Original->GetComponentTransform(), .01) &&
+     !Original->IsVisible(), TEXT("The support remains in its authored position while only the reflector moves"));
+   }
    auto* Saved = UGameplayStatics::LoadGameFromSlot(Prefix + TEXT("_Auto"), 0);
    Expect(Saved && Flag(Saved, TEXT("FinaleCompleted")), TEXT("The end of the run is stored in the autosave"));
    Shot(Good ? TEXT("good-ending.png") : TEXT("bad-ending.png"), true);

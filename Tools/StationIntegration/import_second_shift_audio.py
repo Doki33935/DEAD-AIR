@@ -3,8 +3,10 @@ from pathlib import Path
 import unreal as u
 
 folder = '/Game/Story/Audio'
-source = Path(u.Paths.project_saved_dir()) / 'SecondShift' / 'Audio'
-names = ('ControlTapeReverse', 'BaseReserve', 'NightTX', 'NightTXReverse', 'ThoughtTX')
+night_mix = '-NightMixOnly' in u.SystemLibrary.get_command_line()
+source = Path(u.Paths.project_saved_dir()) / ('StationPlayerFeedback' if night_mix else 'SecondShift') / 'Audio'
+names = ('NightTX', 'NightTXReverse') if night_mix else (
+    'ControlTapeReverse', 'BaseReserve', 'NightTX', 'NightTXReverse', 'ThoughtTX')
 for name in names:
     task = u.AssetImportTask()
     task.filename = str(source / f'{name}.wav')
