@@ -186,6 +186,7 @@ void TextReturn(UWidgetBlueprint* B,FName Name,TFunction<UEdGraphPin*(UEdGraph*)
 #include "MenuCursorFinish.inl"
 #include "TerminalVerify.inl"
 #include "BlueprintReadability.inl"
+#include "StoryBlueprintLayout.inl"
 #include "ArtistTexturing.inl"
 namespace WinterTerminalFinish {
 void Build()
@@ -344,6 +345,8 @@ public:
   if(Param(TEXT("MenuPosterFinish")))Once([](){RoomPolish24::MenuPoster();});
   if(Param(TEXT("MenuPosterVerify")))Check([](){return RoomPolish24::CheckMenuPoster();});
   if(Param(TEXT("BlueprintReadability")))Once([](){BlueprintReadability::UpdateInteractionHint();DeskControlsFinish::BuildEscapePause();NotebookEraser::UpdateHint();BlueprintReadability::Build();});
+  if(Param(TEXT("StoryBlueprintLayout")))Once([](){StoryBlueprintLayout::Run(true);});
+  if(Param(TEXT("StoryBlueprintLayoutSnapshot")))Once([](){StoryBlueprintLayout::Run(false);});
   if(Param(TEXT("DishPaintExport")))Once([](){ArtistTexturing::ExportDish();});
   if(Param(TEXT("SnowPreview")))Check([](){return WinterTerminalFinish::Preview();});
   if(Param(TEXT("TerminalUpgrade")))Once([](){TerminalPersistence::Upgrade();});

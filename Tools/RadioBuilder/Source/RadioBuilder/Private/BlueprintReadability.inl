@@ -29,6 +29,7 @@ struct FLayoutNode
  TArray<int32> Readers;
  int32 Incoming = 0;
  int32 Column = INDEX_NONE;
+ int32 Lane = INDEX_NONE;
  int32 Order = 0;
  bool bExec = false;
  bool bVisited = false;
@@ -45,7 +46,8 @@ FIntPoint EstimateSize(const UEdGraphNode* Node)
   if (P->Direction == EGPD_Input)
   {
    ++Inputs;
-   InputWidth = FMath::Max(InputWidth, Label + (P->LinkedTo.IsEmpty() ? FMath::Min(28, P->DefaultValue.Len()) : 0));
+   const int32 DefaultLength = FMath::Max(P->DefaultValue.Len(), P->DefaultTextValue.ToString().Len());
+   InputWidth = FMath::Max(InputWidth, Label + (P->LinkedTo.IsEmpty() ? FMath::Min(36, DefaultLength) : 0));
   }
   else
   {
@@ -98,6 +100,24 @@ void ExplainEntry(UEdGraph& G)
   {TEXT("TakeEraser"), TEXT("Запоминает положение ластика и сразу совмещает кончик с курсором.")},
   {TEXT("EraseAtTip"), TEXT("Удаляет участок штриха под кончиком и сохраняет края пересечённой линии.")},
   {TEXT("SweepEraserTip"), TEXT("Стирает вдоль всего перемещения кончика, в том числе при быстром движении.")},
+  {TEXT("BindFinale"), TEXT("Создаёт сцену финала и регистрирует бокс 07 как объект осмотра.")},
+  {TEXT("BindSet"), TEXT("Находит бокс и тарелку на карте, выставляет камеру и вычисляет конечный азимут.")},
+  {TEXT("CycleFinaleHint"), TEXT("По очереди показывает три подсказки, затем переводит камеру к боксу.")},
+  {TEXT("InspectBox07"), TEXT("Первый клик открывает крышку, второй забирает T2 из-под подкладки.")},
+  {TEXT("SelectT2"), TEXT("Выбирает T2 в лотке после освобождения деки. Вставкой управляет игрок.")},
+  {TEXT("TrackFinaleTape"), TEXT("Засчитывает непрерывное прослушивание T2 и сохраняет прогресс.")},
+  {TEXT("AnnounceFinalReport"), TEXT("Отправляет письмо об итоговом отчёте после готовности TX и прослушивания T2.")},
+  {TEXT("CloseFinalReport"), TEXT("Фиксирует результат выезда, отправляет приказ и включает последнее обращение по радио.")},
+  {TEXT("FinalRadioPower"), TEXT("Фиксирует выключение старого радио и сразу останавливает речь.")},
+  {TEXT("WatchFinale"), TEXT("Запускает предупреждение у радио, а после выключения и отхода запускает финал.")},
+  {TEXT("BeginFinale"), TEXT("Выбирает ракурс и сцену: силуэт проверяющего или поворот тарелки.")},
+  {TEXT("AnimateDish"), TEXT("Плавно поворачивает тарелку и останавливает обновление на конечном азимуте.")},
+  {TEXT("PresentFinale"), TEXT("Показывает текст исхода и сохраняет завершённое прохождение.")},
+  {TEXT("StartStoryTX"), TEXT("После второго сна кладёт пустую TX в лоток и ждёт ручной записи.")},
+  {TEXT("RecordNightTX"), TEXT("Проверяет вставку TX и запускает ночную диктовку по кнопке REC.")},
+  {TEXT("ToggleStoryRecording"), TEXT("Проверяет выбранный источник, ставит деку на ожидание PLAY или начинает захват эфира.")},
+  {TEXT("RefreshStoryArchive"), TEXT("Обновляет подсказки и показывает только доступные записи.")},
+  {TEXT("WakeStory"), TEXT("Возвращает изображение после отдыха и выдаёт задачи новой смены.")},
  };
  const auto* Text = Notes.Find(G.GetFName());
  if (!Text) return;
@@ -109,7 +129,7 @@ void ExplainEntry(UEdGraph& G)
   }
 }
 
-int32 Layout(UEdGraph& G)
+int32 Layout(UEdGraph& G, bool SeparateBranches = false)
 {
  const uint32 Before = SemanticHash(G);
  TArray<FLayoutNode> Nodes;
@@ -174,22 +194,30 @@ int32 Layout(UEdGraph& G)
      Nodes[Neighbor].bVisited = true;
      Component.Add(Neighbor);
     }
+  int32 NextLane = 0;
   for (const int32 I : Component)
    if (Nodes[I].bExec && Nodes[I].Incoming == 0)
    {
     Nodes[I].Column = 0;
+    Nodes[I].Lane = SeparateBranches ? NextLane++ : 0;
     Queue.Add(I);
    }
   for (int32 I = 0; I < Queue.Num(); ++I)
   {
    auto& Node = Nodes[Queue[I]];
    Node.Order = I;
-   for (const int32 Next : Node.Execution)
+   for (int32 Edge = 0; Edge < Node.Execution.Num(); ++Edge)
    {
-    Nodes[Next].Column = FMath::Max(Nodes[Next].Column, Node.Column + 1);
-    if (--Nodes[Next].Incoming == 0) Queue.Add(Next);
+    const int32 Next = Node.Execution[Edge];
+    auto& Target = Nodes[Next];
+    Target.Column = FMath::Max(Target.Column, Node.Column + 1);
+    const int32 Lane = SeparateBranches && Edge > 0 ? NextLane++ : Node.Lane;
+    Target.Lane = Target.Lane == INDEX_NONE ? Lane : FMath::Min(Target.Lane, Lane);
+    if (--Target.Incoming == 0) Queue.Add(Next);
    }
   }
+  for (const int32 I : Component)
+   if (Nodes[I].bExec && Nodes[I].Lane == INDEX_NONE) Nodes[I].Lane = 0;
   TSet<int32> Resolving;
   TSet<int32> PlacedData;
   TFunction<int32(int32)> PlaceData = [&](int32 I)
@@ -199,18 +227,20 @@ int32 Layout(UEdGraph& G)
    if (PlacedData.Contains(I)) return Node.Column;
    if (Resolving.Contains(I)) return 0;
    Resolving.Add(I);
-   int32 NextColumn = MAX_int32, NextOrder = MAX_int32;
+   int32 NextColumn = MAX_int32, NextOrder = MAX_int32, Lane = 0;
    for (const int32 Reader : Node.Readers)
    {
     const int32 Column = PlaceData(Reader);
-    if (Column <= NextColumn)
+    if (Column < NextColumn || (Column == NextColumn && Nodes[Reader].Order < NextOrder))
     {
      NextColumn = Column;
      NextOrder = Nodes[Reader].Order;
+     Lane = FMath::Max(0, Nodes[Reader].Lane);
     }
    }
    Node.Column = NextColumn == MAX_int32 ? 0 : NextColumn - 1;
    Node.Order = NextOrder == MAX_int32 ? I : NextOrder;
+   Node.Lane = Lane;
    Resolving.Remove(I);
    PlacedData.Add(I);
    return Node.Column;
@@ -221,7 +251,34 @@ int32 Layout(UEdGraph& G)
   TArray<int32> Columns;
   ByColumn.GetKeys(Columns);
   Columns.Sort();
-  int32 X = 0, Bottom = Top;
+  TArray<int32> Heights;
+  Heights.SetNumZeroed(FMath::Max(NextLane, 1));
+  TMap<int32, int32> Widths;
+  for (const int32 Column : Columns)
+  {
+   TArray<int32> Usage;
+   Usage.SetNumZeroed(Heights.Num());
+   int32 Width = 0;
+   for (const int32 I : ByColumn[Column])
+   {
+    const auto& Entry = Nodes[I];
+    Usage[Entry.Lane] += Entry.Size.Y + 66;
+    Width = FMath::Max(Width, Entry.Size.X);
+   }
+   Widths.Add(Column, Width + 150);
+   for (int32 Lane = 0; Lane < Heights.Num(); ++Lane) Heights[Lane] = FMath::Max(Heights[Lane], Usage[Lane]);
+  }
+  TArray<int32> RowStarts;
+  int32 Bottom = Top;
+  for (const int32 Height : Heights)
+  {
+   RowStarts.Add(Bottom);
+   if (Height > 0) Bottom += Height + 90;
+  }
+  int32 X = 0;
+  if (SeparateBranches)
+   for (const int32 Column : Columns)
+    if (Column < 0) X -= Widths[Column];
   for (const int32 Column : Columns)
   {
    auto& Indices = ByColumn[Column];
@@ -229,17 +286,16 @@ int32 Layout(UEdGraph& G)
    {
     return Nodes[A].bExec == Nodes[B].bExec ? Nodes[A].Order < Nodes[B].Order : Nodes[A].bExec;
    });
-   int32 Y = Top, Width = 0;
+   auto Offsets = RowStarts;
    for (const int32 I : Indices)
    {
     auto& Entry = Nodes[I];
     Entry.Node->NodePosX = X;
+    auto& Y = Offsets[Entry.Lane];
     Entry.Node->NodePosY = Y;
     Y += Entry.Size.Y + 66;
-    Width = FMath::Max(Width, Entry.Size.X);
    }
-   X += Width + 150;
-   Bottom = FMath::Max(Bottom, Y);
+   X += Widths[Column];
   }
   Top = Bottom + 210;
  }
