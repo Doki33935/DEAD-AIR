@@ -305,6 +305,108 @@ bool Preview()
 #include "StationPhysicalTapes.inl"
 #include "StationDishAim.inl"
 #include "StationReviewMerge.inl"
+#include "StationComputerAudio.inl"
+#include "StationFinalePolish.inl"
+#include "StationSpokenCaptions.inl"
+
+namespace StationDialogue {
+void FocusNarrativeButtons(const StoryPilot::FStoryAssets& S)
+{
+ using namespace StoryPilot;
+ for (const auto* Name : {TEXT("StoryIntroContinue"), TEXT("FinaleToMenu")})
+  CastChecked<UButton>(S.Menu->WidgetTree->FindWidget(Name))->IsFocusable = true;
+
+ auto* G = Graph(S.Manager, TEXT("BeginDeskReveal"));
+ auto* Old = LatestShiftIntegration::FindCall(G, TEXT("SetInputMode_GameAndUIEx"));
+ auto* Exec = UnlinkInput(Pin(Old, TEXT("execute")));
+ const auto Next = Pin(Old, TEXT("then"))->LinkedTo;
+ FBlueprintEditorUtils::RemoveNode(S.Manager, Old, true);
+ auto* Mode = Flow(G, Exec, UWidgetBlueprintLibrary::StaticClass(), TEXT("SetInputMode_UIOnlyEx"));
+ Link(PC(G), Pin(Mode, TEXT("PlayerController")));
+ Link(Ext(G, S.Menu->GeneratedClass, TEXT("StoryIntroContinue"), V(G, TEXT("View"))), Pin(Mode, TEXT("InWidgetToFocus")));
+ for (auto* Input : Next) Link(Exec, Input);
+}
+
+void Apply()
+{
+ using namespace StoryPilot;
+ const FStoryAssets S;
+ if (Graph(S.Manager, TEXT("FindSpokenCaption")))
+ {
+  auto* Speech = Graph(S.Manager, TEXT("ReadCurrentSpeech"));
+  if (!LatestShiftIntegration::FindCall(Speech, TEXT("Fraction"), false))
+  {
+   StationSpokenCaptions::ReadCurrentSpeech(S);
+   BlueprintReadability::Layout(*Speech, true);
+   Compile(S.Manager);
+   Save(S.Manager);
+  }
+  auto* Caption = CastChecked<UTextBlock>(S.Menu->WidgetTree->FindWidget(TEXT("SubtitleText")));
+  if (Caption->GetAutoWrapText() || Caption->GetVisibility() != ESlateVisibility::HitTestInvisible)
+  {
+   StationSpokenCaptions::StyleCaption(S);
+   Compile(S.Menu);
+   Save(S.Menu);
+  }
+  auto* Intro = Graph(S.Manager, TEXT("BeginDeskReveal"));
+  if (!LatestShiftIntegration::FindCall(Intro, TEXT("SetInputMode_UIOnlyEx"), false))
+  {
+   FocusNarrativeButtons(S);
+   BlueprintReadability::Layout(*Intro, true);
+   Compile(S.Menu);
+   Compile(S.Manager);
+   Save(S.Menu);
+   Save(S.Manager);
+  }
+  auto* Journal = Graph(S.Monitor, TEXT("OpenJournal"));
+  if (!LatestShiftIntegration::FindCall(Journal, TEXT("GetContent"), false))
+  {
+   StationFinalePolish::JournalEntryWording(S);
+   BlueprintReadability::Layout(*Journal, true);
+   Compile(S.Monitor);
+   Save(S.Monitor);
+   auto* Report = Graph(S.Manager, TEXT("RefreshFinalReport"));
+   StationLiveRevision::EditText(Report,
+    TEXT("SOS группы «Кедр-четыре» остался в журнале. «Запросить помощь» передаст вызов спасателям у старой опоры и вызовет проверяющего на станцию. «Отправить итог» завершит смену с текущим решением."),
+    TEXT("SOS группы «Кедр-четыре» у старой опоры остался в журнале. «Запросить помощь» передаст SOS спасателям и вызовет проверяющего на станцию. «Отправить итог» зафиксирует текущее решение."));
+   Compile(S.Manager);
+   Save(S.Manager);
+  }
+  return;
+ }
+ const TArray<UBlueprint*> Assets{S.Manager, S.Monitor, S.Screen, S.Menu, S.Checkpoint};
+ TMap<FString, FString> Prior;
+ for (auto* BP : Assets)
+ {
+  TArray<UEdGraph*> Graphs;
+  BP->GetAllGraphs(Graphs);
+  for (auto* G : Graphs) Prior.Add(G->GetPathName(), StoryBlueprintLayout::Logic(*G));
+ }
+ StationComputerAudio::ComputerSpeaker(S);
+ StationComputerAudio::Routing(S);
+ StationComputerAudio::CaptureFromComputer(S);
+ StationFinalePolish::ReportWording(S);
+ StationFinalePolish::JournalEntryWording(S);
+ StationFinalePolish::InsertPlea(S);
+ StationFinalePolish::RestoreThoughtVoice(S);
+ StationLiveRevision::EditText(Graph(S.Manager, TEXT("RefreshStorySpeech")), TEXT("[Голос из радио] Я здесь."),
+  TEXT("[Голос из радио] Там кто-то есть."));
+ StationLiveRevision::EditText(Graph(S.Manager, TEXT("WakeStory")), TEXT("При ошибке нажмите «Повтор передачи» и запишите сводку на 153,475 МГц."),
+  TEXT("Если таймер пропустил сводку, запросите повтор в «Записях» и запишите её с компьютера."));
+ StationSpokenCaptions::Apply(S);
+ FocusNarrativeButtons(S);
+ for (auto* BP : Assets) Compile(BP);
+ for (auto* BP : Assets)
+ {
+  TArray<UEdGraph*> Graphs;
+  BP->GetAllGraphs(Graphs);
+  for (auto* G : Graphs)
+   if (Prior.FindRef(G->GetPathName()) != StoryBlueprintLayout::Logic(*G)) BlueprintReadability::Layout(*G, true);
+  Save(BP);
+ }
+ UE_LOG(LogTemp, Display, TEXT("STATION DIALOGUE COMPLETE"));
+}
+}
 
 namespace StationPlayerFeedback {
 void Apply()
@@ -396,6 +498,7 @@ public:
   if(Param(TEXT("StationStoryRevision")))Once([](){StationStoryRevision::Apply();});
   if(Param(TEXT("StationPlayerFeedback")))Once([](){StationPlayerFeedback::Apply(); StationDishAim::Apply();});
   if(Param(TEXT("StationReviewMerge")))Once([](){StationReviewMerge::Apply();});
+  if(Param(TEXT("StationDialogue")))Once([](){StationDialogue::Apply();});
   if(Param(TEXT("StationInteractionProfile")))FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([](float){return InstrumentRuntimePolish::Profile();}),0.f);
   if(Param(TEXT("StoryReceptionData")))Once([](){StoryPilot::UpdateBriefFrequency();});
   if(Param(TEXT("StoryPilotVerify")))Check([](){return StoryPilotVerify::Tick();});

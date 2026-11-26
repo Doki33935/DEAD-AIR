@@ -99,10 +99,14 @@ def prepare(inbox, output, ffmpeg):
     knock = (np.sin(2 * np.pi * 119 * time) * .7 + rng.uniform(-.3, .3, len(time)))
     knock = envelope((.12 * knock * np.exp(-31 * time)).astype(np.float32), .004)
     echo = voice('T1_IAmHere', -1)
-    frequencies = np.fft.rfftfreq(echo.size, 1 / RATE)
+    after_knock = voice('T1_AfterKnock', -1)
+    # The radio repeats the words just spoken beside the recorder in the same voice.
+    radio_repeat = np.interp(np.linspace(0, after_knock.size - 1, echo.size),
+                             np.arange(after_knock.size), after_knock)
+    frequencies = np.fft.rfftfreq(radio_repeat.size, 1 / RATE)
     speaker_band = frequencies ** 2 / (frequencies ** 2 + 410 ** 2)
     speaker_band *= 1 / (1 + (frequencies / 2250) ** 4)
-    reply = np.fft.irfft(np.fft.rfft(echo) * speaker_band, n=echo.size).astype(np.float32)
+    reply = np.fft.irfft(np.fft.rfft(radio_repeat) * speaker_band, n=radio_repeat.size).astype(np.float32)
     delayed = round(.046 * RATE)
     speaker = silence(reply.size / RATE + .1)
     speaker[:reply.size] = reply * .78
@@ -111,7 +115,7 @@ def prepare(inbox, output, ffmpeg):
         ('', .55), ('', pattern), ('', 1.35),
         ('predecessor', voice('T1_BeforeKnock', -3)),
         ('', 1.1), ('knocks', mix([knock, .30, knock])), ('', 1.0),
-        ('predecessor_after_knocks', voice('T1_AfterKnock', -1)), ('', .72),
+        ('predecessor_after_knocks', after_knock), ('', .72),
         ('radio_reply', envelope(speaker, .014)), ('', .62),
         ('predecessor_whisper', voice('T1_NotMe', -2)), ('', 2.15),
     ]

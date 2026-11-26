@@ -2,8 +2,10 @@
 from pathlib import Path
 import unreal as u
 
-audio = Path(u.Paths.project_saved_dir()) / 'StationRevision' / 'Audio'
-for name in ('TapeT1Forward', 'TapeT1Reverse'):
+spoken_pass = '-StationSpokenAudio' in u.SystemLibrary.get_command_line()
+audio = Path(u.Paths.project_saved_dir()) / ('SpokenCaptions' if spoken_pass else 'StationRevision') / 'Audio'
+names = ('TapeT1Forward', 'TapeT1Reverse', 'ThoughtT2') if spoken_pass else ('TapeT1Forward', 'TapeT1Reverse')
+for name in names:
     task = u.AssetImportTask()
     task.filename = str(audio / f'{name}.wav')
     task.destination_path = '/Game/Story/Audio'
@@ -13,4 +15,4 @@ for name in ('TapeT1Forward', 'TapeT1Reverse'):
     u.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
     asset = u.load_asset(f'/Game/Story/Audio/SW_{name}')
     assert asset and u.EditorAssetLibrary.save_loaded_asset(asset, False), name
-    u.log(f'T1 MIX {name} {asset.get_editor_property("duration"):.3f} s')
+    u.log(f'STATION AUDIO {name} {asset.get_editor_property("duration"):.3f} s')

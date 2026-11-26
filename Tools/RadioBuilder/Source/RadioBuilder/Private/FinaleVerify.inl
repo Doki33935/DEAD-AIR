@@ -194,6 +194,12 @@ bool Tick()
  case 6:
   if (Now < At + 69. && !Story(TEXT("FinaleT2Heard"))) return true;
   Expect(Story(TEXT("FinaleT2Heard")), TEXT("A complete continuous T2 playback unlocks the report"));
+  if (Manager->FindFunction(TEXT("ReadCurrentSpeech")))
+  {
+   const auto* Voice = FindFProperty<FStrProperty>(Manager->GetClass(), TEXT("StoryThoughtProgram"));
+   Expect(Voice && Voice->GetPropertyValue_InContainer(Manager) == TEXT("ThoughtT2_"),
+    TEXT("Completion selects the supplied protagonist voice with its word timing"));
+  }
   Expect(InteractionAccess::FocusActor(World, Monitor), TEXT("The player can reopen the monitor after T2"));
   Next(7);
   return true;
@@ -212,23 +218,51 @@ bool Tick()
   return true;
  case 8:
   if (Now < At + .25) return true;
+  if (Manager->FindFunction(TEXT("PlayFinalePlea")))
+   Expect(CastChecked<UTextBlock>(Terminal->GetWidgetFromName(TEXT("CreateReportLabel")))->GetText().ToString() == TEXT("Итог смены"),
+    TEXT("The journal labels the last step as the shift summary"));
   Expect(Tap(TEXT("Zapischik_1")) && CastChecked<UWidgetSwitcher>(Terminal->GetWidgetFromName(TEXT("JournalManager")))->GetActiveWidgetIndex() == 2,
    TEXT("The 01:00 report opens in the terminal journal"));
   Next(9);
   return true;
  case 9:
   if (Now < At + .30) return true;
+  Shot(TEXT("shift-summary.png"), true);
+  Next(92);
+  return true;
+ case 92:
+  if (Now < At + .20) return true;
   if (Good && !ApprovedDelegation) Expect(Tap(TEXT("FinaleRequestHelp")) && Story(TEXT("StoryDispatch")), TEXT("A late direct request overrides deferred dispatch before confirmation"));
   Expect(Tap(TEXT("FinaleCloseReport")) && Story(TEXT("FinaleReportClosed")) &&
    ReceiverVerify::Int(Manager, TEXT("FinaleEnding")) == (Good ? 1 : 2), TEXT("Closing the report fixes the expected ending and issues OFF"));
   Run(Manager, TEXT("RequestFinalHelp"));
   Expect(Story(TEXT("StoryDispatch")) == Good, TEXT("Dispatch cannot change after report closure"));
   Expect(!Story(TEXT("FinaleRunning")) && !Story(TEXT("FinaleRadioOff")), TEXT("Report closure waits for the power switch"));
+  if (Manager->FindFunction(TEXT("PlayFinalePlea")))
+  {
+   auto* Receiver = CastChecked<UAudioComponent>(Obj(Radio, TEXT("ReceiverAudio")));
+   Expect(!Story(TEXT("FinalePleaPlayed")) && (!Receiver->Sound || Receiver->Sound->GetFName() != TEXT("SW_OffPlea")),
+    TEXT("Radio plea is silent while the player remains at the computer"));
+   InteractionAccess::Back(World);
+   Next(91);
+   return true;
+  }
   Expect(InteractionAccess::FocusActor(World, Radio), TEXT("The player can approach the receiver for the shutdown order"));
+  Next(10);
+  return true;
+ case 91:
+  if (Now < At + .8) return true;
+  {
+   auto* Receiver = CastChecked<UAudioComponent>(Obj(Radio, TEXT("ReceiverAudio")));
+   Expect(Story(TEXT("FinalePleaPlayed")) && Receiver->IsPlaying() && Receiver->Sound && Receiver->Sound->GetFName() == TEXT("SW_OffPlea"),
+    TEXT("Leaving the computer starts the plea on the radio"));
+  }
+  Expect(InteractionAccess::FocusActor(World, Radio), TEXT("The player can approach the receiver while the plea plays"));
   Next(10);
   return true;
  case 10:
   if (Now < At + .85) return true;
+  if (Manager->FindFunction(TEXT("PlayFinalePlea")) && !Story(TEXT("FinaleThreatPlayed")) && Now < At + 5.1) return true;
   {
    auto* Receiver = CastChecked<UAudioComponent>(Obj(Radio, TEXT("ReceiverAudio")));
    Expect(Story(TEXT("FinaleThreatPlayed")) && Receiver->Sound && Receiver->Sound->GetFName() == TEXT("SW_OffWarning"),

@@ -1,6 +1,19 @@
 namespace StoryPilotVerify {
 using namespace MenuVerify;
 
+void ClickSlatePointer(const FWidgetPath& Path, const FVector2D& Cursor, FKey Button)
+{
+ auto& Slate = FSlateApplication::Get();
+ const auto Before = Slate.GetCursorPos();
+ Slate.SetCursorPos(Cursor);
+ const auto User = FSlateApplication::CursorUserIndex;
+ const auto Pointer = FSlateApplication::CursorPointerIndex;
+ const FModifierKeysState Modifiers;
+ Slate.ProcessMouseMoveEvent(FPointerEvent(User, Pointer, Cursor, Before, {}, EKeys::Invalid, 0, Modifiers));
+ Slate.ProcessMouseButtonDownEvent(Path.GetWindow()->GetNativeWindow(), FPointerEvent(User, Pointer, Cursor, Cursor, {Button}, Button, 0, Modifiers));
+ Slate.ProcessMouseButtonUpEvent(FPointerEvent(User, Pointer, Cursor, Cursor, {}, Button, 0, Modifiers));
+}
+
 bool ClickInGameWindow(UButton* Button)
 {
  auto& Slate = FSlateApplication::Get();
@@ -12,12 +25,7 @@ bool ClickInGameWindow(UButton* Button)
  const auto Cursor = Geometry.LocalToAbsolute(Geometry.GetLocalSize() * .5);
  const auto Path = Slate.LocateWindowUnderMouse(Cursor, {Window.ToSharedRef()}, false, 0);
  if (!Path.IsValid() || !Path.ContainsWidget(Widget.Get())) return false;
- const TSet<FKey> Pressed{EKeys::LeftMouseButton};
- const TSet<FKey> Released;
- constexpr uint32 PointerIndex = 0;
- Slate.RoutePointerMoveEvent(Path, FPointerEvent(0, PointerIndex, Cursor, Cursor, Released, EKeys::Invalid, 0, FModifierKeysState()), false);
- Slate.RoutePointerDownEvent(Path, FPointerEvent(0, PointerIndex, Cursor, Cursor, Pressed, EKeys::LeftMouseButton, 0, FModifierKeysState()));
- Slate.RoutePointerUpEvent(Path, FPointerEvent(0, PointerIndex, Cursor, Cursor, Released, EKeys::LeftMouseButton, 0, FModifierKeysState()));
+ ClickSlatePointer(Path, Cursor, EKeys::LeftMouseButton);
  return true;
 }
 
@@ -39,10 +47,7 @@ bool ClickTerminalWithSlate(UWorld* World, UWidgetComponent* Surface, UWidget* W
  if (!Window.IsValid()) return false;
  const auto Path = Slate.LocateWindowUnderMouse(Cursor, {Window.ToSharedRef()}, false, 0);
  if (!Path.IsValid() || !Path.ContainsWidget(Widget->GetCachedWidget().Get())) return false;
- Slate.SetCursorPos(Cursor);
- Slate.RoutePointerMoveEvent(Path, FPointerEvent(0, 0, Cursor, Cursor, {}, EKeys::Invalid, 0, FModifierKeysState()), false);
- Slate.RoutePointerDownEvent(Path, FPointerEvent(0, 0, Cursor, Cursor, {Button}, Button, 0, FModifierKeysState()));
- Slate.RoutePointerUpEvent(Path, FPointerEvent(0, 0, Cursor, Cursor, {}, Button, 0, FModifierKeysState()));
+ ClickSlatePointer(Path, Cursor, Button);
  return true;
 }
 
@@ -130,6 +135,11 @@ bool Tick()
   HUD->ProcessEvent(Read, &Result);
   return Result.ReturnValue.ToString();
  };
+ const bool Spoken = Manager->FindFunction(TEXT("ReadCurrentSpeech")) != nullptr;
+ auto ThoughtText = [&]()
+ {
+  return Spoken ? FindFProperty<FTextProperty>(Manager->GetClass(), TEXT("StoryThoughtCaption"))->GetPropertyValue_InContainer(Manager).ToString() : Subtitle();
+ };
  auto Visible = [&](const TCHAR* Name) { return UI->GetWidgetFromName(Name)->GetVisibility() != ESlateVisibility::Collapsed; };
  auto Tune = [&](double Freq)
  {
@@ -150,6 +160,11 @@ bool Tick()
  {
   String(Manager, TEXT("StoragePrefix"), Prefix);
   String(World->GetGameInstance(), TEXT("StoragePrefix"), Prefix);
+  if (FParse::Param(FCommandLine::Get(), TEXT("StoryIntroOnly")))
+  {
+   Run(Manager, TEXT("StartNewGame"));
+   Stage = 14; At = Now; return true;
+  }
   if (T1GeometryOnly)
   {
    FindFProperty<FIntProperty>(Manager->GetClass(), TEXT("CurrentShift"))->SetPropertyValue_InContainer(Manager, 1);
@@ -209,7 +224,7 @@ bool Tick()
   Expect(Receiver->Sound && Receiver->Sound->GetFName() == TEXT("SW_BaseReceipt"), TEXT("Base receipt uses the supplied spoken response"));
   if (RevisedSpeech)
   {
-   Expect(Story(TEXT("StoryReceiptPlayed")) && Subtitle().Contains(TEXT("[Я] Пост принял")), TEXT("The receipt marks its one-time play and shows the protagonist caption"));
+   Expect(Story(TEXT("StoryReceiptPlayed")) && ThoughtText().Contains(TEXT("[Я] Пост принял")), TEXT("The receipt marks its one-time play and sets the protagonist caption"));
    const double Until = Num(Manager, TEXT("StoryThoughtUntil"));
    Run(Manager, TEXT("PlayStationReceipt"));
    Expect(Num(Manager, TEXT("StoryThoughtUntil")) == Until, TEXT("Re-entering the receipt does not start the acknowledgement again"));
@@ -265,19 +280,24 @@ bool Tick()
   }
   if (Player->FindFunction(TEXT("RestoreDeskMouse")))
   {
-   auto* Record = UI->GetWidgetFromName(TEXT("StoryRecord"));
-   Expect(ClickTerminalWithSlate(World, Surface, Record, EKeys::LeftMouseButton) && Story(TEXT("StoryRecording")),
-    TEXT("The hardware click activates T0 recording before leaving the monitor"));
-   if (!Story(TEXT("StoryRecording"))) Tap(TEXT("StoryRecord"));
-   Expect(ClickTerminalWithSlate(World, Surface, Record, EKeys::RightMouseButton),
-    TEXT("RMB on the active Record control reaches the world monitor"));
-   Stage = 501; At = Now; return true;
+   // Allow the world widget to redraw its changed record button before routing a hardware event.
+   Stage = 503; At = Now; return true;
   }
   Expect(Tap(TEXT("StoryRecord")) && Story(TEXT("StoryRecording")), TEXT("The archive starts recording T0 from the mouse button"));
   Expect(InteractionAccess::FocusActor(World, Deck), TEXT("Recording continues while the player switches to the deck"));
   Stage = 50;
   At = Now;
   return true;
+ case 503:
+  {
+   auto* Record = UI->GetWidgetFromName(TEXT("StoryRecord"));
+   Expect(ClickTerminalWithSlate(World, Surface, Record, EKeys::LeftMouseButton) && Story(TEXT("StoryRecording")),
+    TEXT("The hardware click activates T0 recording before leaving the monitor"));
+   if (!Story(TEXT("StoryRecording"))) Tap(TEXT("StoryRecord"));
+   Expect(ClickTerminalWithSlate(World, Surface, Record, EKeys::RightMouseButton),
+    TEXT("RMB on the active Record control reaches the world monitor"));
+  }
+  Stage = 501; At = Now; return true;
  case 501:
   if (Now < At + .9) return true;
   {
@@ -329,17 +349,23 @@ bool Tick()
    ReceiverVerify::Int(Manager, TEXT("StoryTimerMinute")) == 10, TEXT("Radio source and 23:10 can be selected on the CRT"));
   if (ManualTape)
   {
-   const bool Routed = ClickTerminalWithSlate(World, Surface, UI->GetWidgetFromName(TEXT("StoryArmTimer")), EKeys::LeftMouseButton);
+   Stage = 61; At = Now; return true;
+  }
+  Expect(Tap(TEXT("StoryArmTimer")) && Story(TEXT("StoryTimerArmed")), TEXT("The timer can be armed from the CRT"));
+  Photo(TEXT("timer-ready.png"));
+  InteractionAccess::Back(World);
+  break;
+ case 61:
+  {
+   auto* Timer = UI->GetWidgetFromName(TEXT("StoryArmTimer"));
+   const bool Routed = ClickTerminalWithSlate(World, Surface, Timer, EKeys::LeftMouseButton);
    Expect(Routed && Story(TEXT("StoryTimerArmed")), TEXT("The hardware mouse click arms the timer"));
    if (!Story(TEXT("StoryTimerArmed"))) Tap(TEXT("StoryArmTimer"));
-  }
-  else Expect(Tap(TEXT("StoryArmTimer")) && Story(TEXT("StoryTimerArmed")), TEXT("The timer can be armed from the CRT"));
-  Photo(TEXT("timer-ready.png"));
-  if (ManualTape)
-   Expect(ClickTerminalWithSlate(World, Surface, UI->GetWidgetFromName(TEXT("StoryArmTimer")), EKeys::RightMouseButton),
+   Photo(TEXT("timer-ready.png"));
+   Expect(ClickTerminalWithSlate(World, Surface, Timer, EKeys::RightMouseButton),
     TEXT("RMB on the timer button is routed through the hardware mouse path"));
-  else InteractionAccess::Back(World);
-  break;
+  }
+  Stage = 7; At = Now; return true;
  case 7:
   if (Now < At + .9) return true;
   if (ManualTape)
@@ -386,7 +412,7 @@ bool Tick()
    Expect(Tap(TEXT("StoryStopAudio")) && T1 && T1 != Cassette() &&
     T1->GetRootComponent()->GetAttachParent() == Obj(Deck, TEXT("SecondCassetteTray")) && !UI->GetWidgetFromName(TEXT("StoryPrepareT1")),
     TEXT("A second physical cassette appears after sleep without an archive selector"));
-   Expect(Subtitle() == TEXT("[Я] Этой кассеты здесь не было."), TEXT("The operator notices the new T1"));
+   Expect(ThoughtText() == TEXT("[Я] Этой кассеты здесь не было."), TEXT("The operator notices the new T1"));
    Expect(InteractionAccess::FocusActor(World, Deck), TEXT("The operator can approach T1"));
    Stage = 112; At = Now; return true;
   }
@@ -452,7 +478,17 @@ bool Tick()
   At = Now;
   return true;
  case 111:
-  for (const auto& Sample : {TPair<double, const TCHAR*>(24.1, TEXT("[Предшественник] Там кто-то есть.")),
+  if (Spoken)
+  {
+   for (const auto& Sample : {TPair<double, const TCHAR*>(23.99, TEXT("[Предшественник] Там")),
+        {24.30, TEXT("[Предшественник] Там кто-то")}, {24.65, TEXT("[Предшественник] Там кто-то есть.")},
+        {27.04, TEXT("[Голос из радио] Там кто-то есть.")}})
+   {
+    Number(Manager, TEXT("StoryPCStarted"), World->GetTimeSeconds() - Sample.Key);
+    Expect(Subtitle() == Sample.Value, Sample.Value);
+   }
+  }
+  else for (const auto& Sample : {TPair<double, const TCHAR*>(24.1, TEXT("[Предшественник] Там кто-то есть.")),
                             {26.7, TEXT("[Голос из радио] Я здесь.")}, {29.1, TEXT("[Предшественник] Это не я.")}})
   {
    Number(Manager, TEXT("StoryArchiveT1Started"), World->GetTimeSeconds() - Sample.Key);
@@ -462,7 +498,7 @@ bool Tick()
   Number(Manager, TEXT("StoryArchiveT1Started"), World->GetTimeSeconds() - 32.0);
   Expect(Tap(TEXT("StoryStopAudio")), TEXT("The physical CRT Stop button ends archive playback"));
   Run(Manager, TEXT("RefreshStorySpeech"));
-  Expect(Story(TEXT("StoryT1ThoughtHeard")) && Subtitle() == TEXT("[Я] Кому он ответил?"), TEXT("T1 completion shows the protagonist's thought"));
+  Expect(Story(TEXT("StoryT1ThoughtHeard")) && ThoughtText() == TEXT("[Я] Кому он ответил?"), TEXT("T1 completion sets the protagonist's thought"));
   Run(Monitor, TEXT("OpenJournal"));
   Stage = 12;
   At = Now;
@@ -548,17 +584,31 @@ bool Tick()
   return true;
  case 131:
   Expect(!Story(TEXT("StoryRecording")) && !Story(TEXT("StorySOSCaptured")), TEXT("Losing radio reception interrupts the recording"));
+  if (Spoken)
+  {
+   Expect(Tap(TEXT("StoryRepeatRadio")), TEXT("The terminal can request a repeat of the incoming SOS"));
+   auto* Audio = Cast<UAudioComponent>(Obj(Manager, TEXT("StoryArchiveAudio")));
+   Expect(Audio && Audio->GetOwner() == Monitor && Audio->IsPlaying() && Audio->Sound &&
+    Audio->Sound->GetFName() == TEXT("SW_ClimberSOS") && !Receiver->IsPlaying(),
+    TEXT("The repeat plays on the physical computer and the receiver stops the duplicate"));
+   Stage = 1311; At = Now; return true;
+  }
   Tune(153450);
   Expect(Tap(TEXT("StoryRecord")) && Story(TEXT("StoryRecording")), TEXT("Recording can be retried after reception returns"));
   Stage = 132;
   At = Now;
   return true;
+ case 1311:
+  if (Now < At + .65) return true;
+  Expect(Tap(TEXT("StoryRecord")) && Story(TEXT("StoryRecording")) && Num(Manager, TEXT("StoryLiveOffset")) > .3,
+   TEXT("The PC repeat is recorded without retuning or restarting its playback"));
+  Stage = 132; At = Now; return true;
  case 132:
   if (Now < At + 35 && Story(TEXT("StoryRecording"))) return true;
   Expect(!Story(TEXT("StoryRecording")) && Story(TEXT("StorySOSCaptured")) && Visible(TEXT("StoryListenSOS")), TEXT("A full SOS repeat saves automatically and unlocks its archive entry"));
   if (LiveFlow) Expect(Num(Manager, TEXT("StorySOSOffset")) > .3, TEXT("The saved SOS begins at the actual recording position"));
   if (RevisedSpeech)
-   Expect(Story(TEXT("StorySOSThoughtHeard")) && Subtitle() == TEXT("[Я] Если это правда, они всё ещё там."), TEXT("The protagonist's response to SOS is captioned once"));
+   Expect(Story(TEXT("StorySOSThoughtHeard")) && ThoughtText() == TEXT("[Я] Если это правда, они всё ещё там."), TEXT("The protagonist's response to SOS is captioned once"));
   Run(Manager, TEXT("SaveAuto"));
   {
    auto* Saved = UGameplayStatics::LoadGameFromSlot(Prefix+TEXT("_Auto"), 0);
