@@ -101,7 +101,7 @@ void ChoosePhysicalTape(const FStoryAssets& S)
  }
 }
 
-void Apply(const FStoryAssets& S)
+void ApplyDeck(const FStoryAssets& S)
 {
  LabelComponent(S);
  FitTrays(S);
@@ -114,6 +114,17 @@ void Apply(const FStoryAssets& S)
  StationTapeRevision::SpawnCassette(S, TEXT("SpawnPhysicalTX"), TEXT("StoryPhysicalTX"), TEXT("NightCassetteTray"), TEXT("TX"));
  ChoosePhysicalTape(S);
 
+ UEdGraphPin* Exec = nullptr;
+ auto* G = Reset(S.Deck, TEXT("SelectPhysicalTX"), Exec);
+ Invoke(S.Deck, G, Exec, TEXT("SpawnPhysicalTX"));
+ auto* PhysicalTX = V(G, TEXT("StoryPhysicalTX"));
+ Exec = Pin(Branch(G, Exec, Valid(G, PhysicalTX)), TEXT("then"));
+ Assign(G, Exec, TEXT("CassetteReference"), PhysicalTX);
+}
+
+void Apply(const FStoryAssets& S)
+{
+ ApplyDeck(S);
  auto* G = Graph(S.Manager, TEXT("InspectBox07"));
  UEdGraphPin* Tail = nullptr;
  auto* Exec = After(Pin(LatestShiftIntegration::FindStore(G, TEXT("FinaleTapeFound")), TEXT("then")), Tail);
@@ -125,12 +136,6 @@ void Apply(const FStoryAssets& S)
  StationLiveRevision::EditText(Graph(S.Manager, TEXT("ShowBox07")), TEXT("Выберите её в «Записях»."), TEXT("Кассета у деки."));
  StationNightRevision::RemoveArchiveControl(S, TEXT("FinaleSelectTape"));
  FBlueprintEditorUtils::RemoveGraph(S.Manager, Graph(S.Manager, TEXT("SelectT2")), EGraphRemoveFlags::MarkTransient);
-
- G = Reset(S.Deck, TEXT("SelectPhysicalTX"), Exec);
- Invoke(S.Deck, G, Exec, TEXT("SpawnPhysicalTX"));
- auto* PhysicalTX = V(G, TEXT("StoryPhysicalTX"));
- Exec = Pin(Branch(G, Exec, Valid(G, PhysicalTX)), TEXT("then"));
- Assign(G, Exec, TEXT("CassetteReference"), PhysicalTX);
 
  G = Graph(S.Manager, TEXT("StartStoryTX"));
  auto* UseOriginal = LatestShiftIntegration::FindCall(G, TEXT("UseOriginalCassette"));

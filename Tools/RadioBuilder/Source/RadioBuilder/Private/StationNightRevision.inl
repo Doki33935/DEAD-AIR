@@ -137,12 +137,8 @@ void RemoveArchiveControl(const FStoryAssets& S, const TCHAR* Name)
  FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(S.Screen);
 }
 
-void ThreatVolume(const FStoryAssets& S)
+void ThreatVolumeGraph(const FStoryAssets& S)
 {
- auto* Wave = Sound(TEXT("OffWarning"));
- Wave->Volume = 2.65f;
- Wave->PostEditChange();
- Save(Wave);
  auto* G = Graph(S.Radio, TEXT("UpdateAudioLevel"));
  auto* Adjust = LatestShiftIntegration::FindCall(G, TEXT("SetVolumeMultiplier"));
  auto* Sink = Pin(Adjust, TEXT("NewVolumeMultiplier"));
@@ -158,5 +154,14 @@ void ThreatVolume(const FStoryAssets& S)
  Link(Pin(Raised, TEXT("ReturnValue")), Pin(Select, TEXT("A")));
  Link(Normal, Pin(Select, TEXT("B")));
  Link(Pin(Select, TEXT("ReturnValue")), Sink);
+}
+
+void ThreatVolume(const FStoryAssets& S)
+{
+ auto* Wave = Sound(TEXT("OffWarning"));
+ Wave->Volume = 2.65f;
+ Wave->PostEditChange();
+ Save(Wave);
+ ThreatVolumeGraph(S);
 }
 }

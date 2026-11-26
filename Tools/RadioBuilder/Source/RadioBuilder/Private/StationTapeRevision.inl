@@ -20,7 +20,7 @@ UEdGraphPin* ActiveTray(UEdGraph* G)
  return MenuBuild::Cast(G, USceneComponent::StaticClass(), Pin(Choose, TEXT("ReturnValue")))->GetCastResultPin();
 }
 
-void DeclareTape(const FStoryAssets& S)
+void DeclareDeck(const FStoryAssets& S)
 {
  FitTray(S);
  auto TapeType = Type(UEdGraphSchema_K2::PC_Object, S.Cassette->GeneratedClass);
@@ -28,6 +28,11 @@ void DeclareTape(const FStoryAssets& S)
  TerminalIntegration::Function(S.Deck, TEXT("UsePhysicalCassette"), {{TEXT("Pickup"), TapeType}});
  TerminalIntegration::Function(S.Deck, TEXT("RestorePhysicalT1"), {{TEXT("UseT1"), Type(UEdGraphSchema_K2::PC_Boolean)}});
  Declare(S.Deck, {TEXT("SpawnPhysicalT1"), TEXT("UseOriginalCassette")});
+}
+
+void DeclareTape(const FStoryAssets& S)
+{
+ DeclareDeck(S);
  Declare(S.Manager, {TEXT("ShowNightShiftT1"), TEXT("RestoreStoryCassettes")});
 }
 

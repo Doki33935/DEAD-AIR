@@ -304,6 +304,7 @@ bool Preview()
 #include "StationPresentationRevision.inl"
 #include "StationPhysicalTapes.inl"
 #include "StationDishAim.inl"
+#include "StationReviewMerge.inl"
 
 namespace StationPlayerFeedback {
 void Apply()
@@ -394,6 +395,7 @@ public:
   if(Param(TEXT("StoryFinaleVerify")))Check([](){return FinaleVerify::Tick();});
   if(Param(TEXT("StationStoryRevision")))Once([](){StationStoryRevision::Apply();});
   if(Param(TEXT("StationPlayerFeedback")))Once([](){StationPlayerFeedback::Apply(); StationDishAim::Apply();});
+  if(Param(TEXT("StationReviewMerge")))Once([](){StationReviewMerge::Apply();});
   if(Param(TEXT("StationInteractionProfile")))FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([](float){return InstrumentRuntimePolish::Profile();}),0.f);
   if(Param(TEXT("StoryReceptionData")))Once([](){StoryPilot::UpdateBriefFrequency();});
   if(Param(TEXT("StoryPilotVerify")))Check([](){return StoryPilotVerify::Tick();});
