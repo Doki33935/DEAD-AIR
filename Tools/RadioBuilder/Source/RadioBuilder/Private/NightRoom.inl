@@ -4,8 +4,6 @@
 namespace NightRoom {
 using namespace WinterPass;
 
-constexpr float PaperOverscan = .04f;
-
 UMaterial* Paper(const TCHAR* Name, const TCHAR* TexturePath, bool Silhouette = false)
 {
  auto* Surface = Material(Name, Silhouette, false,
@@ -47,55 +45,11 @@ return coverage.x * coverage.y;
  return Surface;
 }
 
-UStaticMesh* MakePaperPlane(UMaterial* Surface)
+UStaticMesh* PosterPaper()
 {
- auto* Framed = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/FreeFurniturePack/Meshes/SM_Picture"));
- check(Framed);
- auto* Original = Framed->GetMeshDescription(0);
- check(Original && Framed->GetStaticMaterials().Num() == 2);
- FStaticMeshConstAttributes Source(*Original);
- const auto& PrintSlot = Framed->GetStaticMaterials()[1];
- FBox PrintBounds(ForceInit);
- for (const auto Polygon : Original->Polygons().GetElementIDs())
- {
-  const auto Name = Source.GetPolygonGroupMaterialSlotNames()[Original->GetPolygonPolygonGroup(Polygon)];
-  if (Name != PrintSlot.MaterialSlotName && Name != PrintSlot.ImportedMaterialSlotName) continue;
-  for (const auto Vertex : Original->GetPolygonVertices(Polygon))
-   PrintBounds += FVector(Source.GetVertexPositions()[Vertex]);
- }
- check(PrintBounds.IsValid && PrintBounds.GetSize().X > 0.f && PrintBounds.GetSize().Z > 0.f);
-
- FMeshDescription Description;
- FStaticMeshAttributes Attributes(Description);
- Attributes.Register();
- auto Positions = Attributes.GetVertexPositions();
- auto UVs = Attributes.GetVertexInstanceUVs();
- const auto Group = Description.CreatePolygonGroup();
- const FName PaperSlot(TEXT("Paper"));
- Attributes.GetPolygonGroupMaterialSlotNames()[Group] = PaperSlot;
- const auto Margin = PrintBounds.GetSize() * PaperOverscan;
- const auto Min = PrintBounds.Min - Margin;
- const auto Max = PrintBounds.Max + Margin;
- const float Front = float(PrintBounds.Max.Y) + .65f;
- const FVector3f Corners[] = {{float(Min.X), Front, float(Min.Z)}, {float(Max.X), Front, float(Min.Z)},
-                             {float(Max.X), Front, float(Max.Z)}, {float(Min.X), Front, float(Max.Z)}};
- const float Low = -PaperOverscan;
- const float High = 1.f + PaperOverscan;
- const FVector2f Coordinates[] = {{Low, High}, {High, High}, {High, Low}, {Low, Low}};
- FVertexInstanceID Vertices[4];
- for (int32 Index = 0; Index < 4; ++Index)
- {
-  const auto Vertex = Description.CreateVertex();
-  Positions[Vertex] = Corners[Index];
-  Vertices[Index] = Description.CreateVertexInstance(Vertex);
-  UVs.Set(Vertices[Index], 0, Coordinates[Index]);
- }
- const FVertexInstanceID First[] = {Vertices[0], Vertices[1], Vertices[2]};
- const FVertexInstanceID Second[] = {Vertices[0], Vertices[2], Vertices[3]};
- Description.CreateTriangle(Group, First);
- Description.CreateTriangle(Group, Second);
- UE_LOG(LogTemp, Display, TEXT("POSTER PRINT BOUNDS %s"), *PrintBounds.ToString());
- return SaveExteriorMesh(TEXT("SM_PosterPaper"), MoveTemp(Description), Surface, ArtistFolder, PaperSlot);
+ auto* Mesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/RoomArt/ArtistFinish/SM_PosterPaper"));
+ check(Mesh);
+ return Mesh;
 }
 
 void SetPosters(UWorld* World, UStaticMesh* Plane, UMaterial* Calendar, UMaterial* Station)
@@ -121,7 +75,7 @@ void PolishPostersAndDish()
 {
  auto* Calendar = Paper(TEXT("M_PosterCalendar"), TEXT("/Game/RoomArt/ArtistFinish/T_PosterCalendar"));
  auto* Station = Paper(TEXT("M_PosterStation"), TEXT("/Game/RoomArt/ArtistFinish/T_PosterStation"));
- auto* Plane = MakePaperPlane(Station);
+ auto* Plane = PosterPaper();
  RoomPolish24::SatellitePaint();
  for (const auto* Path : {TEXT("/Game/StationIntegration/StationIntegrationMap"), TEXT("/Game/RoomIntegration/RoomIntegrationMap")})
  {
@@ -256,7 +210,7 @@ void Build()
 {
  auto* Calendar = Paper(TEXT("M_PosterCalendar"), TEXT("/Game/RoomArt/ArtistFinish/T_PosterCalendar"));
  auto* Station = Paper(TEXT("M_PosterStation"), TEXT("/Game/RoomArt/ArtistFinish/T_PosterStation"));
- auto* Poster = MakePaperPlane(Station);
+ auto* Poster = PosterPaper();
  Paper(TEXT("M_InspectorSilhouette"), TEXT("/Game/RoomArt/Ending/T_InspectorSilhouette"), true);
  DarkenLandscape();
  auto* Fog = FogBanks();
