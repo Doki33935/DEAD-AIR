@@ -16,6 +16,7 @@
 | Извлечение и вставка кассеты | SoundReality, Pixabay Content License. Звуки срабатывают при начале соответствующего движения. [Cassette Eject](https://pixabay.com/sound-effects/film-special-effects-cassette-eject-172757/) · [Tape Cassette Insert](https://pixabay.com/sound-effects/film-special-effects-tape-cassette-insert-172758/) |
 | Щелчки ручек радио и акцент плохой концовки | Шесть вариантов нарезаны из `radio_tumblers.mp3` с сохранением разницы в громкости. При повороте ручки соседние щелчки используют разные варианты. Короткий акцент у тарелки взят из `scrimer.mp3`. [Подготовка щелчков](../Tools/RadioBuilder/Audio/prepare_knob_detents.py) |
 | Музыка главного меню | `soundtrack.mp3` и звуковая дорожка `mix.mp4` из командной поставки сведены в стереопетлю на 86,5 с. Переходы занимают 3,2 и 2,6 с. [Подготовка звука](../Tools/RadioBuilder/Audio/prepare_station_music.py) |
+| Фоновая музыка в игре | Спокойная часть `background.mp4` из командной поставки сведена в стереопетлю на 24,9 с. Громкость снижается во время обычной речи и кассет. Во вступлении, отдыхе, SOS, ночной диктовке, T2 и финале музыка уступает место звукам сцены. [Подготовка игрового фона](../Tools/RadioBuilder/Audio/prepare_gameplay_audio.py) |
 | Музыка плохой концовки | Отрывок звуковой дорожки `trailer.mp4` звучит с начала сцены поворота тарелки под голосами, захватывает экран итога и затихает. Меню и финальная музыка подчиняются ползунку «Музыка». |
 
 Авторство записей из командной поставки сверить по исходникам. Сторонние клипы используем внутри игры по условиям площадки. [Лицензия Pixabay](https://pixabay.com/service/license-summary/) · [Подготовка файлов](../Tools/RadioBuilder/Audio/prepare_station_effects.py)
@@ -84,7 +85,7 @@
 | Помеха TX и OFF | 16 с, Loop | `Near-silent unsettling VHF interference bed, unstable granular crackle and soft low electric flutter, narrow-band speaker quality. Leave the midrange clear for dialogue. No identifiable words, rhythm or music.` |
 | Срыв несущей при настройке | 0,5 с | `One brief analogue radio tuning transient: a tiny band-limited chirp and a fast spray of hiss as a carrier drops out. Close dry receiver, no words, no mechanical click.` |
 | Помеха резерва | 12 с, Loop | `Single low electrical interference bed on a VHF receiver. A steady 120 Hz hum with faint second harmonic and slight wobble. Leave speech frequencies clear. No rhythm or music.` |
-| Щелчок ручки радио | 0,5 с | `One very short dry stepped detent from a bakelite tuning knob on a heavy vintage radio. Crisp spring tick, tiny lower chassis resonance, under 80 milliseconds. Single isolated event, no sliding sequence, hiss or room tail.` |
+| Щелчки ручки радио, вырезать варианты | 5 с | `Close microphone recording of an old analog radio tuning knob being turned by hand. Several distinct tiny mechanical detents, separated by irregular pauses. Vary the pressure, pitch and texture naturally, with subtle plastic rubbing and a little shaft friction. Dry isolated foley.` |
 | Кнопка питания радио | 0,5 с | `One old mechanical mains toggle on a heavy radio, firm low clack with a tiny contact snap and short metal spring release. Close dry mono. No electrical arc, voice or music.` |
 | Клавиша деки | 0,5 с | `Single mechanical push on a 1990s cassette deck transport key. Firm plastic-to-metal clack with a short internal latch settling. Close, dry, no tape motor, no second action.` |
 | Крышка кассеты | 0,7 с | `Close-up cassette compartment door closing, brief hinge movement followed by one small plastic latch click. Compact dry foley, no button press or motor.` |
@@ -140,11 +141,25 @@ T0 — учебная кассета. До первого отдыха игро�
 
 1. Сделать спокойную бесшовную фактуру на 45–60 секунд: редкий аналоговый тон, очень тихое электрическое дрожание, без ведущей мелодии.
 2. Из той же основы сделать отдельный тревожный слой: низкая пульсация, медленное расхождение тонов, далёкий металлический резонанс.
-3. Дать слоям входить и уходить плавно. Между страшными сценами оставлять обычную комнату без музыки.
-4. Для хорошего финала убрать тревожный слой; отдельная победная тема не нужна. Для плохого усилить уже подготовленный гул и металл, освободив место голосам.
+3. Дать слоям входить и уходить плавно. В обычной игре звучит спокойная петля из присланного `background.mp4`. Под речь фон приглушается, ключевые передачи и страшные сцены получают тишину.
+4. В тревожной концовке звучит фрагмент присланного `trailer.mp4`, импортированный как `SW_FinaleMusic`. Голоса должны оставаться разборчивыми.
 
 Ритмический бит, вокал, постоянное «нагнетание» и громкий аккорд на каждой находке не нужны. Ощущение — тяжёлое пространство за окном, которое начало прислушиваться.
 Песни 90-х и отдельный музыкальный радиоканал в демо не включаем. Если музыки не успеваем сделать, работаем комнатой, аппаратурой, тишиной и гулом; для сценария этого достаточно.
+
+### Промпты ElevenLabs для проверяющего
+
+В текущем сценарии проверяющий появляется молча. Описание ниже подходит для создания и прослушивания голоса в Voice Design. Сюжетный текст для него должен утвердить Doki. [Руководство Voice Design](https://elevenlabs.io/docs/eleven-creative/voices/voice-design)
+
+```text
+A native Russian-speaking man in his late forties, a field inspection engineer arriving at a remote mountain radio station on a winter night. A grounded low-mid baritone with slight natural rasp and audible fatigue. Calm, practical, quietly reassuring, with an undertone of concern. Conversational delivery, measured pace, precise Russian consonants, small natural breaths. Intimate studio recording, dry clean voice, consistent volume.
+```
+
+Для будущего утверждённого текста подойдёт такое актёрское указание.
+
+```text
+Speak Russian naturally as a tired field engineer addressing one person nearby. Keep the voice low and steady. Pause briefly between practical instructions. Let relief emerge subtly at the end. Use restrained concern and human warmth, with clear consonants and unhurried breathing.
+```
 
 ## 5. До 26 ноября — финальные файлы
 

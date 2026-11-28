@@ -121,6 +121,7 @@ bool Tick()
  const bool RestMotion = Bed->FindFunction(TEXT("BeginRestCamera")) != nullptr;
  const bool ShapedStand = Bed->FindFunction(TEXT("UpdateStandingPose")) != nullptr;
  const bool RestCameraOnly = FParse::Param(FCommandLine::Get(), TEXT("StoryRestCameraOnly"));
+ const bool NightQueueOnly = FParse::Param(FCommandLine::Get(), TEXT("StoryNightQueueOnly"));
  const bool ReportOnly = FParse::Param(FCommandLine::Get(), TEXT("StoryReportOnly"));
  const bool AutoSOS = Manager->FindFunction(TEXT("WatchSOSArchive")) != nullptr;
  const bool T1GeometryOnly = FParse::Param(FCommandLine::Get(), TEXT("StoryT1GeometryOnly"));
@@ -173,6 +174,16 @@ bool Tick()
  {
   String(Manager, TEXT("StoragePrefix"), Prefix);
   String(World->GetGameInstance(), TEXT("StoragePrefix"), Prefix);
+  if (NightQueueOnly)
+  {
+   ReceiverVerify::Integer(Manager, TEXT("CurrentShift"), 1);
+   Run(Deck, TEXT("SpawnPhysicalT1"));
+   ReceiverVerify::Integer(Manager, TEXT("CurrentShift"), 2);
+   Run(Manager, TEXT("StartStoryTX"));
+   Expect(Flag(Deck, TEXT("StoryTXWriting")) && InteractionAccess::FocusActor(World, Deck),
+    TEXT("The operator can approach the deck while TX is recording"));
+   Stage=150; At=Now; return true;
+  }
   if (RestCameraOnly)
   {
    if (!RestMotion) { Expect(false, TEXT("The station has the new rest camera")); Finish(); return true; }
@@ -1075,6 +1086,37 @@ bool Tick()
    if (!Arrived && Now < At + 2.0) return true;
    Expect(Arrived, TEXT("The prologue button restores room controls and issues the first email"));
   }
+  Finish();
+  return true;
+ case 150:
+ {
+  if (Now < At + .85) return true;
+  auto* T1 = Obj(Deck, TEXT("StoryPhysicalT1"));
+  Press(T1, TEXT("CassetteShell"));
+  Expect(Flag(Deck, TEXT("StoryTXWriting")) && Obj(Deck, TEXT("QueuedNightTape")) == T1,
+   TEXT("Clicking T1 during TX queues it without interrupting the dictation"));
+  Stage=151; At=Now; return true;
+ }
+ case 151:
+ {
+  auto* T1 = Obj(Deck, TEXT("StoryPhysicalT1"));
+  const bool Inserted = Cassette() == T1 && Flag(Deck, TEXT("HasCassette")) && !Flag(Deck, TEXT("CassetteMoving"));
+  if (!Inserted && Now < At + 22.) return true;
+  Expect(Inserted && Story(TEXT("StoryTXReady")) && !Obj(Deck, TEXT("QueuedNightTape")),
+   TEXT("TX completes and the queued T1 is inserted automatically"));
+  if (Inserted) Press(T1, TEXT("CassetteShell"));
+  Stage=152; At=Now; return true;
+ }
+ case 152:
+ {
+  if (Now < At + 1.) return true;
+  Press(Obj(Deck, TEXT("StoryOriginalTape")), TEXT("CassetteShell"));
+  Stage=153; At=Now; return true;
+ }
+ case 153:
+  if (Now < At + 1.) return true;
+  Expect(Cassette() == Obj(Deck, TEXT("StoryOriginalTape")) && Flag(Deck, TEXT("HasCassette")),
+   TEXT("T0 can be inserted after the dictation during the same night shift"));
   Finish();
   return true;
  }

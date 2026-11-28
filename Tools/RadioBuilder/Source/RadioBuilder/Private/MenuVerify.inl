@@ -77,6 +77,13 @@ bool Tick(){
   Expect(Page()==0&&!Flag(M,TEXT("InGame")),TEXT("Fresh session opens main menu"));
   Expect(!Widget(TEXT("MainContinue"))->GetIsEnabled(),TEXT("Continue disabled without valid autosave"));
   Click(TEXT("MainLoad"));Expect(Page()==2&&!Widget(TEXT("Slot1"))->GetIsEnabled()&&!Widget(TEXT("Slot2"))->GetIsEnabled()&&!Widget(TEXT("Slot3"))->GetIsEnabled(),TEXT("Three empty load slots disabled"));Click(TEXT("SlotsBack"));Expect(Page()==0,TEXT("Back returns to main"));
+  if (Widget(TEXT("SlotAuto")))
+  {
+   Click(TEXT("MainLoad"));
+   Expect(Widget(TEXT("SlotAuto"))->IsVisible() && !Widget(TEXT("SlotAuto"))->GetIsEnabled(),
+    TEXT("The empty autosave row is visible and disabled in the load list"));
+   Click(TEXT("SlotsBack"));
+  }
   Click(TEXT("MainSettings"));Expect(Page()==3,TEXT("Settings opens"));auto P=Obj(M,TEXT("Prefs"));CastChecked<USlider>(Widget(TEXT("MasterSlider")))->OnValueChanged.Broadcast(.37f);CastChecked<USlider>(Widget(TEXT("MasterSlider")))->OnMouseCaptureEnd.Broadcast();CastChecked<UCheckBox>(Widget(TEXT("SubtitlesCheck")))->OnCheckStateChanged.Broadcast(false);Run(M,TEXT("SyncSettings"));Number(P,TEXT("MasterVolume"),1);Bool(P,TEXT("Subtitles"),true);Run(M,TEXT("InitializePreferences"));P=Obj(M,TEXT("Prefs"));Expect(FMath::IsNearlyEqual(Num(P,TEXT("MasterVolume")),.37,.001)&&!Flag(P,TEXT("Subtitles")),TEXT("Preferences round trip through disk"));Click(TEXT("SettingsBack"));
   if (auto* Music = Cast<USlider>(Widget(TEXT("MusicSlider"))))
   {
@@ -246,8 +253,22 @@ bool Tick(){
   Expect(!CastChecked<UAudioComponent>(Obj(M, TEXT("MenuMusic")))->IsPlaying(), TEXT("Menu music does not follow the player into the room"));
   AActor* DeckActor=nullptr;for(TActorIterator<AActor> It(W);It;++It)if(It->GetClass()->GetName()==TEXT("BP_TapeDeckIntegrated_C"))DeckActor=*It;Expect(W->GetMapName().Contains(TEXT("StationIntegrationMap"))&&DeckActor,TEXT("New game opens shared workstation with deck"));if(DeckActor){Run(DeckActor,TEXT("InsertTape"));Number(DeckActor,TEXT("PositionSeconds"),5.2);Run(DeckActor,TEXT("DeckFastForward"));}
   auto R=Obj(M,TEXT("Radio"));Expect(R&&!UGameplayStatics::IsGamePaused(W),TEXT("New game reaches playable radio"));Expect(Flag(M,TEXT("AutoAvailable")),TEXT("New game creates valid autosave"));Expect(FMath::IsNearlyEqual(Num(Obj(M,TEXT("Prefs")),TEXT("MasterVolume")),.37,.001),TEXT("Preferences survive level transition"));
+  if (M->FindFunction(TEXT("UpdateGameplayMusic")))
+  {
+   Run(M,TEXT("UpdateGameplayMusic"));
+   const auto* Bed = CastChecked<UAudioComponent>(Obj(M,TEXT("GameplayMusic")));
+   Expect(Bed->IsPlaying() && Bed->Sound && Bed->Sound->GetFName() == TEXT("SW_GameplayMusic") &&
+    Num(M,TEXT("GameplayMusicLevel")) > 0., TEXT("The supplied background track starts in the playable room"));
+   Bool(M,TEXT("StorySOSRecording"),true);
+   Run(M,TEXT("UpdateGameplayMusic"));
+   Expect(FMath::IsNearlyZero(Num(M,TEXT("GameplayMusicLevel"))), TEXT("SOS brings the background score to silence"));
+   Bool(M,TEXT("StorySOSRecording"),false);
+   Run(M,TEXT("UpdateGameplayMusic"));
+   Expect(Num(M,TEXT("GameplayMusicLevel")) > 0., TEXT("Background score resumes after the protected scene"));
+  }
   Number(R,TEXT("FineFrequencyKHz"),153450);Number(R,TEXT("Volume"),.73);Number(R,TEXT("Filter"),.42);Bool(R,TEXT("Powered"),true);Run(R,TEXT("RefreshReception"));Run(R,TEXT("UpdatePresentation"));
   Run(M,TEXT("OpenPause"));Expect(Page()==1&&UGameplayStatics::IsGamePaused(W),TEXT("Menu manager pauses session with scene shortcut removed"));Click(TEXT("PauseSave"));Expect(Page()==2&&Flag(M,TEXT("Saving"))&&Widget(TEXT("Slot3"))->GetIsEnabled(),TEXT("Save page enables all three slots"));
+  if (Widget(TEXT("SlotAuto"))) Expect(!Widget(TEXT("SlotAuto"))->IsVisible(), TEXT("The save page does not offer overwriting the automatic slot"));
   for(int I=1;I<=3;I++){auto Action=FString::Printf(TEXT("ClickSlot%d"),I);Click(*FString::Printf(TEXT("Slot%d"),I));Expect(Flag(M,TEXT("LastSaveSucceeded")),*FString::Printf(TEXT("Manual slot %d saved"),I));}
   Click(TEXT("Slot1"));Expect(Modal(),TEXT("Existing slot prompts overwrite"));Number(R,TEXT("Volume"),.12);Click(TEXT("Cancel"));auto Disk=UGameplayStatics::LoadGameFromSlot(Prefix+TEXT("_Manual_1"),0);Expect(Disk&&FMath::IsNearlyEqual(Num(Disk,TEXT("Volume")),.73,.001),TEXT("Cancel overwrite preserves old file"));
   Click(TEXT("Slot1"));Click(TEXT("Confirm"));Disk=UGameplayStatics::LoadGameFromSlot(Prefix+TEXT("_Manual_1"),0);Expect(Disk&&FMath::IsNearlyEqual(Num(Disk,TEXT("Volume")),.12,.001),TEXT("Confirm overwrite replaces file"));
@@ -288,8 +309,18 @@ bool Tick(){
   Expect(Title->GetDesiredSize().Y<=TitleGeo.GetLocalSize().Y+1&&Bottom<ConfirmGeo.GetAbsolutePosition().Y,TEXT("Long confirmation text fits above the buttons"));
   Previous=M;Click(TEXT("Confirm"));Stage=3;return true;}
  if(Stage==3&&Previous.Get()!=M&&!Flag(M,TEXT("InGame"))){
-  Expect(Page()==0&&Widget(TEXT("MainContinue"))->GetIsEnabled(),TEXT("Return saves and enables Continue"));Run(M,TEXT("RequestNewGame"));Expect(Modal(),TEXT("New game warns about replacing autosave"));Run(M,TEXT("CancelAction"));Expect(!Modal()&&Widget(TEXT("MainContinue"))->GetIsEnabled(),TEXT("Cancel new game preserves Continue"));Previous=M;Click(TEXT("MainContinue"));Stage=4;return true;
+  Expect(Page()==0&&Widget(TEXT("MainContinue"))->GetIsEnabled(),TEXT("Return saves and enables Continue"));Run(M,TEXT("RequestNewGame"));Expect(Modal(),TEXT("New game warns about replacing autosave"));Run(M,TEXT("CancelAction"));Expect(!Modal()&&Widget(TEXT("MainContinue"))->GetIsEnabled(),TEXT("Cancel new game preserves Continue"));Previous=M;
+  if (Widget(TEXT("SlotAuto")))
+  {
+   Click(TEXT("MainLoad"));
+   Expect(Widget(TEXT("SlotAuto"))->IsVisible() && Widget(TEXT("SlotAuto"))->GetIsEnabled(),
+    TEXT("A valid automatic checkpoint can be selected from the load list"));
+   Shot(TEXT("menu-load-auto.png"));
+   At=Now;Stage=31;return true;
+  }
+  Click(TEXT("MainContinue"));Stage=4;return true;
  }
+ if(Stage==31&&Now>At+.6){Click(TEXT("SlotAuto"));Stage=4;return true;}
  if(Stage==4&&Previous.Get()!=M&&Flag(M,TEXT("InGame"))){
   AActor* DeckActor=nullptr;for(TActorIterator<AActor> It(W);It;++It)if(It->GetClass()->GetName()==TEXT("BP_TapeDeckIntegrated_C"))DeckActor=*It;auto AutoData=UGameplayStatics::LoadGameFromSlot(Prefix+TEXT("_Auto"),0);auto Audio=CastChecked<UAudioComponent>(Obj(DeckActor,TEXT("player_mp3")));Bool(DeckActor,TEXT("HasPlaybackPercent"),true);Audio->OnAudioPlaybackPercent.Broadcast(Cast<USoundWave>(Audio->Sound),0.f);Expect(Num(DeckActor,TEXT("PositionSeconds"))>=Num(AutoData,TEXT("TapePosition"))-.05,TEXT("Delayed zero audio callback cannot reset a restored seek after valid playback"));auto ResumeElapsed=FMath::Max(0.,double(UGameplayStatics::GetRealTimeSeconds(W))-Num(M,TEXT("FadeStartedAt")));auto ExpectedPosition=Num(AutoData,TEXT("TapePosition"))+3*ResumeElapsed;UE_LOG(LogTemp,Display,TEXT("MENU VERIFY cassette saved=%.3f actual=%.3f expected=%.3f elapsed=%.3f mode=%d"),Num(AutoData,TEXT("TapePosition")),Num(DeckActor,TEXT("PositionSeconds")),ExpectedPosition,ResumeElapsed,FindFProperty<FIntProperty>(DeckActor->GetClass(),TEXT("TransportMode"))->GetPropertyValue_InContainer(DeckActor));Expect(W->GetMapName().Contains(TEXT("StationIntegrationMap"))&&DeckActor&&Flag(DeckActor,TEXT("HasCassette"))&&FindFProperty<FIntProperty>(DeckActor->GetClass(),TEXT("TransportMode"))->GetPropertyValue_InContainer(DeckActor)==2&&FMath::Abs(Num(DeckActor,TEXT("PositionSeconds"))-ExpectedPosition)<.25,TEXT("Continue restores FF cassette and advances from saved position"));
   auto R=Obj(M,TEXT("Radio"));Expect(FMath::IsNearlyEqual(Num(R,TEXT("FineFrequencyKHz")),153460,.001)&&!UGameplayStatics::IsGamePaused(W),TEXT("Continue restores last session across maps"));Expect(!Flag(Obj(M,TEXT("Prefs")),TEXT("Subtitles")),TEXT("Subtitle setting persists across maps"));

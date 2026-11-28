@@ -8,12 +8,18 @@ using LatestShiftIntegration::UnlinkInput;
 
 struct FStoryAssets
 {
+ static UBlueprint* Receiver()
+ {
+  auto* Integrated = LoadObject<UBlueprint>(nullptr, TEXT("/Game/StationIntegration/BP_RadioIntegrated"));
+  if (Integrated && Integrated->ParentClass == AActor::StaticClass()) return Integrated;
+  return LoadObject<UBlueprint>(nullptr, TEXT("/Game/RadioExample/BP_RadioExample"));
+ }
  UBlueprint* Manager = LoadObject<UBlueprint>(nullptr, TEXT("/Game/UI/BP_MenuManager"));
  UBlueprint* Monitor = LoadObject<UBlueprint>(nullptr, TEXT("/Game/My_content/BPS/Monitor/BP_Monitor"));
  UWidgetBlueprint* Screen = LoadObject<UWidgetBlueprint>(nullptr, TEXT("/Game/My_content/BPS/Monitor/WBP_Screen"));
  UBlueprint* Checkpoint = LoadObject<UBlueprint>(nullptr, TEXT("/Game/UI/SG_StationCheckpoint"));
  UBlueprint* Bed = LoadObject<UBlueprint>(nullptr, TEXT("/Game/Bed_mechanic/BedBP"));
- UBlueprint* Radio = LoadObject<UBlueprint>(nullptr, TEXT("/Game/RadioExample/BP_RadioExample"));
+ UBlueprint* Radio = Receiver();
  UBlueprint* Deck = LoadObject<UBlueprint>(nullptr, TEXT("/Game/StationIntegration/BP_TapeDeckIntegrated"));
  UBlueprint* Cassette = LoadObject<UBlueprint>(nullptr, TEXT("/Game/StationIntegration/BP_CassetteIntegrated"));
  UBlueprint* Controller = LoadObject<UBlueprint>(nullptr, TEXT("/Game/Interaction/BP_OperatorController"));

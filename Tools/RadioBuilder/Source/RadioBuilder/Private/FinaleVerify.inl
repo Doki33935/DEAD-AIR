@@ -356,6 +356,12 @@ bool Tick()
   Next(12);
   return true;
  case 12:
+  if (Now < At + 3.5) return true;
+  if (Good)
+   Expect(Inspector->IsVisible(), TEXT("The inspector silhouette stays visible through the departure and fade"));
+  Stage = 121;
+  return true;
+ case 121:
   if (Now < At + 14. && !Story(TEXT("FinaleCompleted"))) return true;
   {
    const auto Expected = Good ? TEXT("Вас услышали") : TEXT("Голос остался");

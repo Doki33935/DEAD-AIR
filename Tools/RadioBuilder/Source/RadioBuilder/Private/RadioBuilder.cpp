@@ -467,6 +467,7 @@ void Apply()
 #include "StationSettingsPolish.inl"
 #include "StationDelivery.inl"
 #include "StationRelease.inl"
+#include "StationFinalPass.inl"
 class FRadioBuilderModule : public IModuleInterface {
 public:
  void StartupModule() override {
@@ -522,6 +523,9 @@ public:
   if(Param(TEXT("StationDimRoom")))Once([](){StationSettingsPolish::DimRoom();});
   if(Param(TEXT("StationDelivery")))Once([](){StationDelivery::Apply();});
   if(Param(TEXT("StationRelease")))Once([](){StationRelease::Apply();});
+  if(Param(TEXT("StationFinalPass")))Once([](){StationFinalPass::Apply();});
+  if(Param(TEXT("StationMergeRadio")))Once([](){StationFinalPass::MergeRadio();});
+  if(Param(TEXT("StationFinalPolish")))Once([](){StationFinalPass::Polish();});
   if(Param(TEXT("StationInteractionProfile")))FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([](float){return InstrumentRuntimePolish::Profile();}),0.f);
   if(Param(TEXT("StoryReceptionData")))Once([](){StoryPilot::UpdateBriefFrequency();});
   if(Param(TEXT("StoryPilotVerify")))Check([](){return StoryPilotVerify::Tick();});
