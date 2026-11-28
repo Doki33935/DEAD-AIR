@@ -115,6 +115,7 @@ bool Tick()
  const bool ManualTape = Manager->FindFunction(TEXT("RecordNightTX")) != nullptr;
  const bool LiveFlow = Manager->FindFunction(TEXT("WatchSOSTuning")) != nullptr;
  const bool RestMotion = Bed->FindFunction(TEXT("BeginRestCamera")) != nullptr;
+ const bool RestCameraOnly = FParse::Param(FCommandLine::Get(), TEXT("StoryRestCameraOnly"));
  const bool T1GeometryOnly = FParse::Param(FCommandLine::Get(), TEXT("StoryT1GeometryOnly"));
  auto Press = [&](UObject* Actor, const TCHAR* Component)
  {
@@ -165,6 +166,18 @@ bool Tick()
  {
   String(Manager, TEXT("StoragePrefix"), Prefix);
   String(World->GetGameInstance(), TEXT("StoragePrefix"), Prefix);
+  if (RestCameraOnly)
+  {
+   if (!RestMotion) { Expect(false, TEXT("The station has the new rest camera")); Finish(); return true; }
+   Bool(Manager, TEXT("isShiftComplete"), true);
+   Bool(Manager, TEXT("StoryT0Captured"), true);
+   Bool(Manager, TEXT("StoryTimerArmed"), true);
+   ReceiverVerify::Integer(Manager, TEXT("StorySource"), 1);
+   ReceiverVerify::Integer(Manager, TEXT("StoryTimerMinute"), 10);
+   Bool(Radio, TEXT("Powered"), true);
+   Tune(153475);
+   Stage = 7; At = Now; return true;
+  }
   if (FParse::Param(FCommandLine::Get(), TEXT("StoryIntroOnly")))
   {
    Run(Manager, TEXT("StartNewGame"));
@@ -413,7 +426,7 @@ bool Tick()
    Photo(TEXT("stand-before-sleep.png"));
   }
   else
-  Photo(TEXT("eyes-closing.png"));
+   Photo(TEXT("eyes-closing.png"));
   break;
  case 9:
   if (Now < At + (RestMotion ? 2.9 : 2.45)) return true;
@@ -425,6 +438,17 @@ bool Tick()
   {
    auto* Saved = UGameplayStatics::LoadGameFromSlot(Prefix+TEXT("_Auto"), 0);
    Expect(Saved && Flag(Saved, TEXT("StoryT0Captured")) && Flag(Saved, TEXT("StoryBriefCaptured")) && !Flag(Saved, TEXT("StoryTimerArmed")), TEXT("Wake autosave contains the two recordings and a consumed timer"));
+  }
+  if (RestCameraOnly)
+  {
+   Bool(Manager, TEXT("StoryReservePassed"), true);
+   Bool(Radio, TEXT("Powered"), false);
+   Run(Radio, TEXT("RefreshReception"));
+   BeforeRestView = Player->GetViewTarget();
+   BeforeRestHeight = Player->PlayerCameraManager->GetCameraLocation().Z;
+   Run(Bed, TEXT("BeginRest"));
+   Run(Bed, TEXT("BeginRest"));
+   Stage = 1371; At = Now; return true;
   }
   Expect(InteractionAccess::FocusActor(World, Monitor), TEXT("Monitor can be used after the wake transition"));
   break;
@@ -772,6 +796,12 @@ bool Tick()
   Expect(Shift() == 2 && Story(TEXT("StoryTXActive")) && Flag(Deck, TEXT("HasCassette")) && Flag(Deck, TEXT("StoryTXWriting")) &&
    ReceiverVerify::Int(Deck, TEXT("LatchedButton")) == 5 && Receiver->Sound && Receiver->Sound->GetFName() == TEXT("SW_NightTX"),
    TEXT("00:50 wake starts radio and physical cassette REC together"));
+  if (RestCameraOnly)
+  {
+   Expect(!Story(TEXT("StoryResting")) && Player->bEnableClickEvents, TEXT("The second wake restores input despite a repeated sleep request"));
+   Finish();
+   return true;
+  }
   if (LiveFlow)
   {
    auto* Scene = Obj(Manager, TEXT("FinaleScene"));
