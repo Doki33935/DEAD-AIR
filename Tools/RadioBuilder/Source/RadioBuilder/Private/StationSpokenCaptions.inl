@@ -92,12 +92,28 @@ void ReadCurrentSpeech(const FStoryAssets& S)
  constexpr auto Function = TEXT("ReadCurrentSpeech");
  UEdGraphPin* Exec = nullptr;
  auto* G = Reset(S.Manager, Function, Exec);
- auto Read = [&](UEdGraphPin* Lane, UEdGraphPin* Program, UEdGraphPin* At)
+ auto Read = [&](UEdGraphPin* Lane, UEdGraphPin* Program, UEdGraphPin* At, const TCHAR* Source = nullptr)
  {
   auto* Find = CallTo(G, Lane, S.Manager, TEXT("FindSpokenCaption"), Self(G));
   Link(Program, Pin(Find, TEXT("Program")));
   Link(At, Pin(Find, TEXT("Seconds")));
-  ReturnCaption(G, Lane, Function, Pin(Find, TEXT("ReturnValue")));
+  auto* Caption = Pin(Find, TEXT("ReturnValue"));
+  if (Source)
+  {
+   auto* Convert = Call(G, UKismetTextLibrary::StaticClass(), TEXT("Conv_TextToString"));
+   Link(Caption, Pin(Convert, TEXT("InText")));
+   auto* Line = Pin(Convert, TEXT("ReturnValue"));
+   auto* Empty = Call(G, UKismetStringLibrary::StaticClass(), TEXT("EqualEqual_StrStr"));
+   Link(Line, Pin(Empty, TEXT("A")));
+   auto* HasLine = Branch(G, Lane, Not(G, Pin(Empty, TEXT("ReturnValue"))));
+   ReturnCaption(G, Pin(HasLine, TEXT("else")), Function);
+   Lane = Pin(HasLine, TEXT("then"));
+   auto* Prefix = Call(G, UKismetStringLibrary::StaticClass(), TEXT("Concat_StrStr"));
+   Def(Prefix, TEXT("A"), Source);
+   Link(Line, Pin(Prefix, TEXT("B")));
+   Caption = Text(G, Pin(Prefix, TEXT("ReturnValue")));
+  }
+  ReturnCaption(G, Lane, Function, Caption);
  };
  auto TimeSince = [&](const TCHAR* Field) { return Op(G, TEXT("Subtract_DoubleDouble"), WorldSeconds(G), V(G, Field)); };
  auto Playing = [&](UEdGraphPin* Component) { return StoryFinale::Arg(G, UAudioComponent::StaticClass(), TEXT("IsPlaying"), Component); };
@@ -118,7 +134,7 @@ void ReadCurrentSpeech(const FStoryAssets& S)
  auto* HasArchive = Branch(G, Pin(Thought, TEXT("else")), Valid(G, Playback));
  auto* HearArchive = Branch(G, Pin(HasArchive, TEXT("then")), Playing(Playback));
  auto* ArchiveTime = Op(G, TEXT("Add_DoubleDouble"), TimeSince(TEXT("StoryPCStarted")), V(G, TEXT("StoryPCOffset")));
- Read(Pin(HearArchive, TEXT("then")), SoundProgram(G, Playback), ArchiveTime);
+ Read(Pin(HearArchive, TEXT("then")), SoundProgram(G, Playback), ArchiveTime, TEXT("[Компьютер] "));
 
  auto* Join = Node<UK2Node_ExecutionSequence>(G);
  Join->AllocateDefaultPins();
@@ -126,14 +142,18 @@ void ReadCurrentSpeech(const FStoryAssets& S)
  Link(Pin(HasArchive, TEXT("else")), Pin(Join, TEXT("execute")));
  auto* Deck = V(G, TEXT("DeckReference"));
  auto DeckField = [&](const TCHAR* Name) { return Ext(G, S.Deck->GeneratedClass, Name, Deck); };
- auto* HearTape = Branch(G, Pin(Join, TEXT("then_0")), And(G, DeckField(TEXT("Playing")), Eq(G, DeckField(TEXT("TransportMode")), TEXT("1"))));
- Read(Pin(HearTape, TEXT("then")), SoundProgram(G, DeckField(TEXT("player_mp3"))), DeckField(TEXT("PositionSeconds")));
+ auto* HasDeck = Branch(G, Pin(Join, TEXT("then_0")), Valid(G, Deck));
+ auto* HearTape = Branch(G, Pin(HasDeck, TEXT("then")), And(G, DeckField(TEXT("Playing")), Eq(G, DeckField(TEXT("TransportMode")), TEXT("1"))));
+ Read(Pin(HearTape, TEXT("then")), SoundProgram(G, DeckField(TEXT("player_mp3"))), DeckField(TEXT("PositionSeconds")), TEXT("[Дека] "));
 
  auto* Radio = V(G, TEXT("Radio"));
  auto Rx = [&](const TCHAR* Name) { return Ext(G, S.Radio->GeneratedClass, Name, Radio); };
  auto* HasRadio = Branch(G, Pin(HearTape, TEXT("else")), Valid(G, Radio));
+ Link(Pin(HasDeck, TEXT("else")), Pin(HasRadio, TEXT("execute")));
  ReturnCaption(G, Pin(HasRadio, TEXT("else")), Function);
- auto* Audible = And(G, Rx(TEXT("Powered")), And(G, Rx(TEXT("Receiving")), Playing(Rx(TEXT("ReceiverAudio")))));
+ auto* Error = Abs(G, Op(G, TEXT("Subtract_DoubleDouble"), Rx(TEXT("FineFrequencyKHz")), Rx(TEXT("StoryFrequency"))));
+ auto* Tuned = Op(G, TEXT("LessEqual_DoubleDouble"), Error, nullptr, TEXT("1.4"));
+ auto* Audible = And(G, Tuned, And(G, Rx(TEXT("Powered")), And(G, Rx(TEXT("Receiving")), Playing(Rx(TEXT("ReceiverAudio"))))));
  auto* HearRadio = Branch(G, Pin(HasRadio, TEXT("then")), Audible);
  ReturnCaption(G, Pin(HearRadio, TEXT("else")), Function);
  auto* Time = Op(G, TEXT("Subtract_DoubleDouble"), WorldSeconds(G), Rx(TEXT("StorySignalStarted")));
@@ -141,7 +161,7 @@ void ReadCurrentSpeech(const FStoryAssets& S)
  auto* Fraction = Call(G, UKismetMathLibrary::StaticClass(), TEXT("Fraction"));
  Link(Op(G, TEXT("Divide_DoubleDouble"), Time, Duration), Pin(Fraction, TEXT("A")));
  auto* PositionInLoop = Op(G, TEXT("Multiply_DoubleDouble"), Pin(Fraction, TEXT("ReturnValue")), Duration);
- Read(Pin(HearRadio, TEXT("then")), Rx(TEXT("StoryCaptionProgram")), PositionInLoop);
+ Read(Pin(HearRadio, TEXT("then")), Rx(TEXT("StoryCaptionProgram")), PositionInLoop, TEXT("[Радио] "));
 }
 
 void StyleCaption(const FStoryAssets& S)

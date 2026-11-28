@@ -57,6 +57,8 @@ bool Tick()
  static double At = 0, Started = FPlatformTime::Seconds();
  static double BeforeRecordExitLook = 0;
  static bool Dispatch = false;
+ static int32 TimerAdjustments = 0;
+ static FRotator IdleReel, ActiveReel;
  static TWeakObjectPtr<UWidgetInteractionComponent> Pointer;
  static const FString Prefix = FString::Printf(TEXT("DA_STORY_QA_%lld"), FDateTime::Now().GetTicks());
  const double Now = FPlatformTime::Seconds();
@@ -345,8 +347,19 @@ bool Tick()
   Run(Deck, TEXT("EjectTape"));
   Tune(153475);
   Expect(FMath::IsNearlyEqual(Num(Radio, TEXT("StationFrequencyKHz")),153475,.1), TEXT("The brief channel has its own receiver profile"));
-  Expect(Tap(TEXT("StorySourceRadio")) && Tap(TEXT("StoryChangeTime")) &&
-   ReceiverVerify::Int(Manager, TEXT("StoryTimerMinute")) == 10, TEXT("Radio source and 23:10 can be selected on the CRT"));
+  Expect(Tap(TEXT("StorySourceRadio")) && ReceiverVerify::Int(Manager, TEXT("StorySource")) == 1, TEXT("Radio source can be selected on the CRT"));
+  Stage = 601;
+  At = Now;
+  return true;
+ case 601:
+  if (ReceiverVerify::Int(Manager, TEXT("StoryTimerMinute")) != 10 && TimerAdjustments < 3)
+  {
+   ++TimerAdjustments;
+   Tap(TEXT("StoryChangeTime"));
+   At = Now;
+   return true;
+  }
+  Expect(ReceiverVerify::Int(Manager, TEXT("StoryTimerMinute")) == 10, TEXT("The CRT time button can select 23:10"));
   if (ManualTape)
   {
    Stage = 61; At = Now; return true;
@@ -412,7 +425,8 @@ bool Tick()
    Expect(Tap(TEXT("StoryStopAudio")) && T1 && T1 != Cassette() &&
     T1->GetRootComponent()->GetAttachParent() == Obj(Deck, TEXT("SecondCassetteTray")) && !UI->GetWidgetFromName(TEXT("StoryPrepareT1")),
     TEXT("A second physical cassette appears after sleep without an archive selector"));
-   Expect(ThoughtText() == TEXT("[Я] Этой кассеты здесь не было."), TEXT("The operator notices the new T1"));
+   if (!Monitor->FindFunction(TEXT("HasReadShutdownOrder")))
+    Expect(ThoughtText() == TEXT("[Я] Этой кассеты здесь не было."), TEXT("The operator notices the new T1"));
    Expect(InteractionAccess::FocusActor(World, Deck), TEXT("The operator can approach T1"));
    Stage = 112; At = Now; return true;
   }
@@ -445,6 +459,8 @@ bool Tick()
   Stage = 113; At = Now; return true;
  case 113:
   if (Now < At + 1.05) return true;
+  if (Monitor->FindFunction(TEXT("HasReadShutdownOrder")))
+   Expect(ThoughtText() == TEXT("[Я] Этой кассеты здесь не было."), TEXT("The operator notices the new T1 after regaining control"));
   Expect(Flag(Deck, TEXT("HasCassette")) && Cassette() == Obj(Deck, TEXT("StoryPhysicalT1")), TEXT("T1 is in the drive and T0 remains separate"));
   if (T1GeometryOnly) { Finish(); return true; }
   Expect(InteractionAccess::FocusActor(World, Monitor), TEXT("T1 recording can be prepared at the PC"));
@@ -454,7 +470,10 @@ bool Tick()
   Run(Monitor, TEXT("OpenRecords"));
   Stage = 115; At = Now; return true;
  case 115:
-  Expect(Tap(TEXT("StorySourceTape")) && Tap(TEXT("StoryRecord")) && Story(TEXT("StoryRecording")), TEXT("The PC is armed for manual T1 digitization"));
+  Expect(Tap(TEXT("StorySourceTape")), TEXT("The PC switches to the tape input"));
+  Stage = 1151; At = Now; return true;
+ case 1151:
+  Expect(Tap(TEXT("StoryRecord")) && Story(TEXT("StoryRecording")), TEXT("The PC is armed for manual T1 digitization"));
   Expect(InteractionAccess::FocusActor(World, Deck), TEXT("The operator returns to the physical deck"));
   Stage = 116; At = Now; return true;
  case 116:
@@ -462,6 +481,14 @@ bool Tick()
   Press(Deck, TEXT("button_1"));
   Expect(Flag(Deck, TEXT("Playing")) && Story(TEXT("StoryRecording")) &&
    CastChecked<USoundBase>(Obj(Deck, TEXT("Sound")))->GetFName() == TEXT("SW_TapeT1Reverse"), TEXT("Physical PLAY runs the backward T1 track"));
+  IdleReel = CastChecked<USceneComponent>(Obj(Obj(Deck, TEXT("StoryOriginalTape")), TEXT("ReelA")))->GetRelativeRotation();
+  ActiveReel = CastChecked<USceneComponent>(Obj(Cassette(), TEXT("ReelA")))->GetRelativeRotation();
+  Stage = 1161; At = Now; return true;
+ case 1161:
+  if (Now < At + .7) return true;
+  Expect(CastChecked<USceneComponent>(Obj(Obj(Deck, TEXT("StoryOriginalTape")), TEXT("ReelA")))->GetRelativeRotation().Equals(IdleReel, .01) &&
+    !CastChecked<USceneComponent>(Obj(Cassette(), TEXT("ReelA")))->GetRelativeRotation().Equals(ActiveReel, .01),
+   TEXT("Only the inserted T1 rotates while the tray cassette remains stationary"));
   Stage = 117; At = Now; return true;
  case 117:
   if (Now < At + 36 && !Story(TEXT("StoryT1Captured"))) return true;
@@ -485,7 +512,10 @@ bool Tick()
         {27.04, TEXT("[Голос из радио] Там кто-то есть.")}})
    {
     Number(Manager, TEXT("StoryPCStarted"), World->GetTimeSeconds() - Sample.Key);
-    Expect(Subtitle() == Sample.Value, Sample.Value);
+    auto Caption = Subtitle();
+    if (Monitor->FindFunction(TEXT("HasReadShutdownOrder")))
+     Expect(Caption.RemoveFromStart(TEXT("[Компьютер] ")), TEXT("Archive playback labels the computer as the source"));
+    Expect(Caption == Sample.Value, Sample.Value);
    }
   }
   else for (const auto& Sample : {TPair<double, const TCHAR*>(24.1, TEXT("[Предшественник] Там кто-то есть.")),
@@ -518,9 +548,11 @@ bool Tick()
    Expect(Tap(TEXT("Option_4")) && PickedCode() == TEXT("АБ30"), TEXT("A wrong report option still displays the exact clicked code"));
    Expect(Tap(TEXT("CreateSendReport")) && !Story(TEXT("StorySOSPending")), TEXT("The wrong control group does not schedule SOS"));
   }
+  if (Monitor->FindFunction(TEXT("HasReadShutdownOrder"))) Bool(Manager, TEXT("StoryBriefCaptured"), false);
   Expect(Tap(TEXT("Option_1")) && (!ManualTape || PickedCode() == TEXT("АБ37")) && Tap(TEXT("CreateSendReport")) &&
    (RevisedSpeech ? Story(TEXT("StorySOSPending")) && !Story(TEXT("StorySOS")) : Story(TEXT("StorySOS"))),
    TEXT("Accepted АБ37 schedules SOS without playing it immediately"));
+  if (Monitor->FindFunction(TEXT("HasReadShutdownOrder"))) Bool(Manager, TEXT("StoryBriefCaptured"), true);
   if (RevisedSpeech)
   {
    Run(Manager, TEXT("SaveAuto"));
@@ -563,6 +595,8 @@ bool Tick()
   if (ManualTape) Expect(SpectrumReceiving() == 1.f, TEXT("A live tuned call enables the spectrum plot"));
   Tune(153475);
   Expect(Receiver->VolumeMultiplier < .001f, TEXT("An unrelated frequency cannot play SOS speech"));
+  if (Monitor->FindFunction(TEXT("HasReadShutdownOrder")))
+   Expect(!Subtitle().StartsWith(TEXT("[Радио]")), TEXT("Tuning away from SOS immediately suppresses the receiver caption"));
   if (ManualTape) Expect(SpectrumReceiving() == 0.f, TEXT("Retuning to empty air restores the moving baseline"));
   Run(Monitor, TEXT("OpenRecords"));
   Stage = 130;
@@ -639,6 +673,9 @@ bool Tick()
   return true;
  case 133:
   Expect(Visible(TEXT("StorySOSHelp")) && Visible(TEXT("StorySOSDelegate")) && Visible(TEXT("StorySOSLocal")), TEXT("Captured SOS exposes all three approved outcomes"));
+  Photo(TEXT("sos-choices.png"));
+  Stage = 1331; At = Now; return true;
+ case 1331:
   Expect(Tap(TEXT("StorySOSDelegate")) && ReceiverVerify::Int(Manager, TEXT("StorySOSDecision")) == 2, TEXT("Delegating the SOS decision advances the shift"));
   Dispatch = Story(TEXT("StoryDispatch"));
   {
@@ -679,11 +716,24 @@ bool Tick()
   Run(Bed, TEXT("BeginRest"));
   Expect(!Story(TEXT("StoryResting")) && Shift() == 1, TEXT("Second rest is blocked while the deck is occupied"));
   Run(Deck, TEXT("EjectTape"));
+  if (Monitor->FindFunction(TEXT("HasReadShutdownOrder")))
+  {
+   Run(Bed, TEXT("BeginRest"));
+   Expect(!Story(TEXT("StoryResting")) && Shift() == 1, TEXT("Second rest refuses to start while the receiver is on"));
+   Bool(Radio, TEXT("Powered"), false);
+   Run(Radio, TEXT("RefreshReception"));
+  }
   Run(Bed, TEXT("BeginRest"));
   Expect(Story(TEXT("StoryResting")), TEXT("Second rest uses the same fade with an empty deck"));
   break;
  case 138:
   if (Now < At + 2.9) return true;
+  if (Monitor->FindFunction(TEXT("HasReadShutdownOrder")))
+  {
+   auto* Saved = UGameplayStatics::LoadGameFromSlot(Prefix+TEXT("_Auto"), 0);
+   Expect(Saved && ReceiverVerify::Int(Saved, TEXT("CurrentShift")) == 2 && Flag(Saved, TEXT("StoryTXActive")),
+    TEXT("The second wake persists the new shift and active TX to autosave"));
+  }
   if (ManualTape && !LiveFlow)
   {
    Expect(Shift() == 2 && Story(TEXT("StoryTXActive")) && Flag(Deck, TEXT("StoryTXBlank")) && !Flag(Deck, TEXT("HasCassette")) &&

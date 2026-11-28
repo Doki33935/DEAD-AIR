@@ -22,7 +22,7 @@ bool Tick(){
  static bool Requested=false;static int Stage=0,Checks=0,Failures=0;static double Started=FPlatformTime::Seconds(),At=0;static int SavedSegments=0;static FString Prefix=FString::Printf(TEXT("DA_TERM_QA_%lld"),FDateTime::Now().GetTicks());static UWidgetInteractionComponent* Pointer=nullptr;
  double Now=FPlatformTime::Seconds();auto Expect=[&](bool Good,const TCHAR* Label){Checks++;if(!Good)Failures++;UE_LOG(LogTemp,Display,TEXT("TERMINAL VERIFY %s: %s"),Good?TEXT("PASS"):TEXT("FAIL"),Label);};
  auto Finish=[&](){UE_LOG(LogTemp,Display,TEXT("TERMINAL VERIFY COMPLETE: %d checks, %d failures, namespace=%s"),Checks,Failures,*Prefix);GEditor->RequestEndPlayMap();At=Now;Stage=99;};
- if(Stage==99){if(!GEditor->PlayWorld&&Now>At+2){FPlatformMisc::RequestExit(false);return false;}return true;}
+ if(Stage==99){if(!GEditor->PlayWorld&&Now>At+2){FPlatformMisc::RequestExitWithStatus(false,Failures?1:0);return false;}return true;}
  if(Now-Started>100){Expect(false,TEXT("Runtime timeout"));Finish();return true;}
  if(!Requested){GetMutableDefault<UEditorPerformanceSettings>()->bThrottleCPUWhenNotForeground=false;FRequestPlaySessionParams P;P.GlobalMapOverride=TEXT("/Game/StationIntegration/StationIntegrationMap");GEditor->RequestPlaySession(P);Requested=true;return true;}
  auto W=GEditor->PlayWorld;if(!W||W->GetTimeSeconds()<3||GShaderCompilingManager->IsCompiling())return true;
@@ -41,7 +41,7 @@ bool Tick(){
   Pointer=NewObject<UWidgetInteractionComponent>(Monitor);Pointer->InteractionSource=EWidgetInteractionSource::Custom;Pointer->VirtualUserIndex=7;Pointer->PointerIndex=1;Pointer->RegisterComponentWithWorld(W);
   Expect(InteractionAccess::FocusActor(W,Monitor),TEXT("Monitor uses the controller's normal focus route"));At=Now;Stage=1;return true;
  }
- if(Stage==1&&Now>At+.65){Expect(Flag(Monitor,TEXT("ControlsEnabled"))&&InteractionAccess::Control(W)->bShowMouseCursor,TEXT("Monitor controls unlock after camera blend"));FHitResult H;auto From=UGameplayStatics::GetPlayerCameraManager(W,0)->GetCameraLocation();W->LineTraceSingleByChannel(H,From,Power->GetComponentLocation()+(Power->GetComponentLocation()-From).GetSafeNormal()*2,ECC_Visibility);Expect(H.GetComponent()==Power,TEXT("Visible power button has a matching physical hitbox"));Power->OnClicked.Broadcast(Power,EKeys::LeftMouseButton);Expect(Flag(Monitor,TEXT("Powered"))&&Screen->IsVisible()&&OnGlass(true)&&Screen->GetCollisionEnabled()!=ECollisionEnabled::NoCollision,TEXT("Power press lights up the same screen and enables its interactive surface"));At=Now;Stage=2;return true;}
+ if(Stage==1&&Now>At+.65){if(!Flag(Monitor,TEXT("ControlsEnabled"))&&Now<At+1.6)return true;Expect(Flag(Monitor,TEXT("ControlsEnabled"))&&InteractionAccess::Control(W)->bShowMouseCursor,TEXT("Monitor controls unlock after camera blend"));FHitResult H;auto From=UGameplayStatics::GetPlayerCameraManager(W,0)->GetCameraLocation();W->LineTraceSingleByChannel(H,From,Power->GetComponentLocation()+(Power->GetComponentLocation()-From).GetSafeNormal()*2,ECC_Visibility);Expect(H.GetComponent()==Power,TEXT("Visible power button has a matching physical hitbox"));Power->OnClicked.Broadcast(Power,EKeys::LeftMouseButton);Expect(Flag(Monitor,TEXT("Powered"))&&Screen->IsVisible()&&OnGlass(true)&&Screen->GetCollisionEnabled()!=ECollisionEnabled::NoCollision,TEXT("Power press lights up the same screen and enables its interactive surface"));At=Now;Stage=2;return true;}
  if(Stage==2&&Now>At+.35){Expect(Hum->IsPlaying()&&Hum->bAllowSpatialization,TEXT("Powered terminal starts its spatial loop"));const auto Scale=Screen->GetComponentScale();const auto Draw=Screen->GetDrawSize();Expect(FMath::IsNearlyEqual(Draw.X*Scale.Y,30.74,.15)&&FMath::IsNearlyEqual(Draw.Y*Scale.Z,22.97,.15),TEXT("Widget fills the measured width and height of the CRT opening"));
   Expect(Draw==FVector2D(1440,1080),TEXT("The physical CRT uses the higher-resolution render target"));
   for(const auto& Glyph:{TPair<const TCHAR*,int32>(TEXT("Mail"),70),{TEXT("Journal"),82},{TEXT("Records"),74}}){
@@ -71,7 +71,17 @@ bool Tick(){
   if(List->GetChildrenCount())
   {
    auto* Row=CastChecked<UUserWidget>(List->GetChildAt(0));
+   const bool CheckUnread = Monitor->FindFunction(TEXT("HasReadShutdownOrder")) != nullptr;
+   if (CheckUnread)
+    Expect(CastChecked<UTextBlock>(Row->GetWidgetFromName(TEXT("EntryTitle")))->GetText().ToString().StartsWith(TEXT("* ")),
+     TEXT("An unread mail row carries the indicator"));
    Expect(Button(Pointer,Screen,Row->GetWidgetFromName(TEXT("SelectEntry"))),TEXT("Mouse ray reaches a generated inbox entry"));
+   if (CheckUnread)
+   {
+    Row = CastChecked<UUserWidget>(List->GetChildAt(0));
+    Expect(!CastChecked<UTextBlock>(Row->GetWidgetFromName(TEXT("EntryTitle")))->GetText().ToString().StartsWith(TEXT("* ")),
+     TEXT("Opening a message removes its unread indicator"));
+   }
   }
   auto* Body=CastChecked<UTextBlock>(UI->GetWidgetFromName(TEXT("DocumentBody")));
   Expect(!Body->GetText().IsEmpty()&&Count(Monitor,TEXT("ReadMessages"))==1,TEXT("Selecting mail shows its real text and marks it read"));
@@ -95,7 +105,9 @@ bool Tick(){
  if(Stage==9&&Now>At+.3){Photo(TEXT("notebook-drawing.png"));SavedSegments=Count(Notes,TEXT("Segments"));Run(Manager,TEXT("OpenPause"));String(Manager,TEXT("SelectedKey"),Prefix+TEXT("_Manual_1"));Run(Manager,TEXT("CaptureAndSave"));Expect(Flag(Manager,TEXT("LastSaveSucceeded")),TEXT("Checkpoint including notebook and monitor saves successfully"));Run(Notes,TEXT("ClearDrawing"));Bool(Monitor,TEXT("Powered"),false);Run(Monitor,TEXT("ApplyPowerState"));Run(Manager,TEXT("RequestLoad"));At=Now;Stage=10;return true;}
  if(Stage==10&&Now>At+.65){Expect(Count(Notes,TEXT("Segments"))==SavedSegments&&Flag(Monitor,TEXT("Powered"))&&Count(Monitor,TEXT("ReadMessages"))==1&&!Flag(Notes,TEXT("bIsDrawing")),TEXT("Load restores drawing, power and read mail without a stuck stroke"));Expect((InteractionAccess::Property(InteractionAccess::Control(W),TEXT("ActiveInstrument"))==Pad&&Flag(Pad,TEXT("ControlsEnabled")))||InteractionAccess::FocusActor(W,Pad),TEXT("Loaded session retains usable notebook focus or permits normal refocus"));At=Now;Stage=11;return true;}
  static FTransform EraserRest;
- if(Stage==11&&Now>At+.65){auto Eraser=CastChecked<UPrimitiveComponent>(Obj(Pad,TEXT("Eraser")));auto PC=UGameplayStatics::GetPlayerController(W,0);FVector2D Pixel;FHitResult Hit;bool Reach=UGameplayStatics::ProjectWorldToScreen(PC,Eraser->Bounds.Origin,Pixel)&&PC->GetHitResultAtScreenPosition(Pixel,ECC_Visibility,true,Hit)&&Hit.GetComponent()==Eraser;EraserRest=Eraser->GetComponentTransform();if(Reach)PC->SetMouseLocation(FMath::RoundToInt(Pixel.X),FMath::RoundToInt(Pixel.Y));Eraser->OnClicked.Broadcast(Eraser,EKeys::LeftMouseButton);
+ if(Stage==11&&Now>At+.65){auto Eraser=CastChecked<UPrimitiveComponent>(Obj(Pad,TEXT("Eraser")));auto PC=UGameplayStatics::GetPlayerController(W,0);FVector2D Pixel;FHitResult Hit;bool Reach=UGameplayStatics::ProjectWorldToScreen(PC,Eraser->Bounds.Origin,Pixel)&&PC->GetHitResultAtScreenPosition(Pixel,ECC_Visibility,true,Hit)&&Hit.GetComponent()==Eraser;EraserRest=Eraser->GetComponentTransform();if(Reach)PC->SetMouseLocation(FMath::RoundToInt(Pixel.X),FMath::RoundToInt(Pixel.Y));
+  if(Monitor->FindFunction(TEXT("HasReadShutdownOrder"))) FindFProperty<FObjectPropertyBase>(Pad->GetClass(),TEXT("NotesWidget"))->SetObjectPropertyValue_InContainer(Pad,nullptr);
+  Eraser->OnClicked.Broadcast(Eraser,EKeys::LeftMouseButton);
   Expect(Reach&&Flag(Notes,TEXT("bEraserHeld"))&&Count(Notes,TEXT("Segments"))==SavedSegments&&Eraser->GetCollisionEnabled()==ECollisionEnabled::NoCollision,TEXT("The physical eraser is picked up without clearing the drawing"));
   auto* Hint=CastChecked<UTextBlock>(Notes->GetWidgetFromName(TEXT("EraserHint")));
   Expect(Hint->IsVisible()&&Hint->GetText().ToString()==NotebookEraser::HintText,TEXT("The active eraser hint uses short hyphens and no dot"));

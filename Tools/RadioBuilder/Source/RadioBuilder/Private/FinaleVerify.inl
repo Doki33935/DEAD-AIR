@@ -233,6 +233,7 @@ bool Tick()
  case 92:
   if (Now < At + .20) return true;
   if (Good && !ApprovedDelegation) Expect(Tap(TEXT("FinaleRequestHelp")) && Story(TEXT("StoryDispatch")), TEXT("A late direct request overrides deferred dispatch before confirmation"));
+  if (Monitor->FindFunction(TEXT("HasReadShutdownOrder"))) Bool(Radio, TEXT("Powered"), false);
   Expect(Tap(TEXT("FinaleCloseReport")) && Story(TEXT("FinaleReportClosed")) &&
    ReceiverVerify::Int(Manager, TEXT("FinaleEnding")) == (Good ? 1 : 2), TEXT("Closing the report fixes the expected ending and issues OFF"));
   Run(Manager, TEXT("RequestFinalHelp"));
@@ -241,6 +242,7 @@ bool Tick()
   if (Manager->FindFunction(TEXT("PlayFinalePlea")))
   {
    auto* Receiver = CastChecked<UAudioComponent>(Obj(Radio, TEXT("ReceiverAudio")));
+   Expect(Flag(Radio, TEXT("Powered")), TEXT("The final report powers the receiver while the terminal is still focused"));
    Expect(!Story(TEXT("FinalePleaPlayed")) && (!Receiver->Sound || Receiver->Sound->GetFName() != TEXT("SW_OffPlea")),
     TEXT("Radio plea is silent while the player remains at the computer"));
    InteractionAccess::Back(World);
@@ -252,6 +254,16 @@ bool Tick()
   return true;
  case 91:
   if (Now < At + .8) return true;
+  if (Monitor->FindFunction(TEXT("HasReadShutdownOrder")))
+  {
+   Expect(!Story(TEXT("FinalePleaPlayed")), TEXT("Leaving the terminal before reading the order does not start the plea"));
+   Expect(InteractionAccess::FocusActor(World, Monitor), TEXT("The player can return to read the shutdown order"));
+   Next(93);
+   return true;
+  }
+  [[fallthrough]];
+ case 94:
+  if (Now < At + .8) return true;
   {
    auto* Receiver = CastChecked<UAudioComponent>(Obj(Radio, TEXT("ReceiverAudio")));
    Expect(Story(TEXT("FinalePleaPlayed")) && Receiver->IsPlaying() && Receiver->Sound && Receiver->Sound->GetFName() == TEXT("SW_OffPlea"),
@@ -259,6 +271,31 @@ bool Tick()
   }
   Expect(InteractionAccess::FocusActor(World, Radio), TEXT("The player can approach the receiver while the plea plays"));
   Next(10);
+  return true;
+ case 93:
+  if (Now < At + .85) return true;
+  Run(Monitor, TEXT("OpenMail"));
+  Next(95);
+  return true;
+ case 95:
+  if (Now < At + .25) return true;
+  {
+   auto* Inbox = CastChecked<UPanelWidget>(Terminal->GetWidgetFromName(TEXT("InboxEntries")));
+   UUserWidget* Order = nullptr;
+   for (auto* Row : Inbox->GetAllChildren())
+   {
+    auto* Letter = CastChecked<UUserWidget>(Row);
+    auto* Title = CastChecked<UTextBlock>(Letter->GetWidgetFromName(TEXT("EntryTitle")));
+    if (Title->GetText().ToString().EndsWith(TEXT("02:10. Приказ на отключение"))) Order = Letter;
+   }
+   Expect(Order && TerminalVerify::Button(Mouse.Get(), Screen, Order->GetWidgetFromName(TEXT("SelectEntry"))),
+    TEXT("The shutdown order can be read by clicking its mail row"));
+   Expect(CastChecked<UTextBlock>(Terminal->GetWidgetFromName(TEXT("DocumentTitle")))->GetText().ToString() == TEXT("02:10. Приказ на отключение"),
+    TEXT("Clicking the order opens the document and marks it read"));
+   Expect(!Story(TEXT("FinalePleaPlayed")), TEXT("Reading the order inside the terminal does not start the plea"));
+  }
+  InteractionAccess::Back(World);
+  Next(94);
   return true;
  case 10:
   if (Now < At + .85) return true;
@@ -268,7 +305,7 @@ bool Tick()
    Expect(Story(TEXT("FinaleThreatPlayed")) && Receiver->Sound && Receiver->Sound->GetFName() == TEXT("SW_OffWarning"),
     TEXT("Approaching the radio plays the one-shot warning"));
    if (Manager->FindFunction(TEXT("WatchSOSTuning")))
-    Expect(CastChecked<USoundWave>(Receiver->Sound)->Volume >= 2.5f && Receiver->VolumeMultiplier >= .33f,
+    Expect(Cast<USoundWave>(Receiver->Sound) && Cast<USoundWave>(Receiver->Sound)->Volume >= 2.5f && Receiver->VolumeMultiplier >= .33f,
      TEXT("The final warning has its own stronger gain"));
    Press(Radio, TEXT("Click_Power"));
    Expect(Story(TEXT("FinaleRadioOff")) && !Receiver->IsPlaying() && !Flag(Radio, TEXT("Powered")),
