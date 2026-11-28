@@ -59,6 +59,8 @@ bool Tick()
  static bool Dispatch = false;
  static int32 TimerAdjustments = 0;
  static FRotator IdleReel, ActiveReel;
+ static TWeakObjectPtr<AActor> BeforeRestView;
+ static double BeforeRestHeight = 0.;
  static TWeakObjectPtr<UWidgetInteractionComponent> Pointer;
  static const FString Prefix = FString::Printf(TEXT("DA_STORY_QA_%lld"), FDateTime::Now().GetTicks());
  const double Now = FPlatformTime::Seconds();
@@ -112,6 +114,7 @@ bool Tick()
  const bool RevisedSpeech = Manager->FindFunction(TEXT("RefreshStorySpeech")) != nullptr;
  const bool ManualTape = Manager->FindFunction(TEXT("RecordNightTX")) != nullptr;
  const bool LiveFlow = Manager->FindFunction(TEXT("WatchSOSTuning")) != nullptr;
+ const bool RestMotion = Bed->FindFunction(TEXT("BeginRestCamera")) != nullptr;
  const bool T1GeometryOnly = FParse::Param(FCommandLine::Get(), TEXT("StoryT1GeometryOnly"));
  auto Press = [&](UObject* Actor, const TCHAR* Component)
  {
@@ -395,17 +398,29 @@ bool Tick()
    Camera->SetActorRotation((Mesh->Bounds.Origin + FVector(0,0,Mesh->Bounds.BoxExtent.Z*.35) - Camera->GetActorLocation()).Rotation());
    InteractionAccess::Gaze(World);
    Expect(InteractionAccess::Property(Player,TEXT("HoveredInstrument"))==Bed, TEXT("The bed is selectable through the gameplay gaze"));
+   BeforeRestView = Player->GetViewTarget();
+   BeforeRestHeight = Player->PlayerCameraManager->GetCameraLocation().Z;
    InteractionVerify::ViewportButton(World, EKeys::LeftMouseButton, true);
   }
   break;
  case 8:
   InteractionVerify::ViewportButton(World, EKeys::LeftMouseButton, false);
-  Expect(Story(TEXT("StoryResting")) && Shift() == 0 && !Player->bEnableClickEvents, TEXT("Sleep closes the eyes and locks input before changing shift"));
+  Expect(Story(TEXT("StoryResting")) && Shift() == 0 && !Player->bEnableClickEvents, TEXT("Sleep locks input before changing shift"));
+  if (RestMotion)
+  {
+   Expect(Player->PlayerCameraManager->GetCameraLocation().Z > BeforeRestHeight + 8.,
+    TEXT("The camera is already rising before the first sleep fade"));
+   Photo(TEXT("stand-before-sleep.png"));
+  }
+  else
   Photo(TEXT("eyes-closing.png"));
   break;
  case 9:
-  if (Now < At + 2.45) return true;
+  if (Now < At + (RestMotion ? 2.9 : 2.45)) return true;
   Expect(Shift() == 1 && !Story(TEXT("StoryResting")) && Player->bEnableClickEvents && Story(TEXT("StoryBriefCaptured")), TEXT("Wake opens the eyes at 23:20 and keeps the timed brief"));
+  if (RestMotion)
+   Expect(Player->GetViewTarget() == BeforeRestView.Get() && !Obj(Bed, TEXT("RestPreviousView")),
+    TEXT("The first wake restores the original view and clears the temporary reference"));
   if (ManualTape) Expect(SpectrumReceiving() == 0.f && !Receiver->IsPlaying(), TEXT("Wake without live audio selects the independent empty sweep"));
   {
    auto* Saved = UGameplayStatics::LoadGameFromSlot(Prefix+TEXT("_Auto"), 0);
@@ -723,11 +738,22 @@ bool Tick()
    Bool(Radio, TEXT("Powered"), false);
    Run(Radio, TEXT("RefreshReception"));
   }
+  BeforeRestView = Player->GetViewTarget();
+  BeforeRestHeight = Player->PlayerCameraManager->GetCameraLocation().Z;
   Run(Bed, TEXT("BeginRest"));
   Expect(Story(TEXT("StoryResting")), TEXT("Second rest uses the same fade with an empty deck"));
+  if (RestMotion) { Stage = 1371; At = Now; return true; }
   break;
+ case 1371:
+  Expect(Shift() == 1 && !Player->bEnableClickEvents && Player->PlayerCameraManager->GetCameraLocation().Z > BeforeRestHeight + 8.,
+   TEXT("Second rest also raises the camera while input stays locked"));
+  Stage = 138;
+  return true;
  case 138:
-  if (Now < At + 2.9) return true;
+  if (Now < At + (RestMotion ? 3.35 : 2.9)) return true;
+  if (RestMotion)
+   Expect(Player->GetViewTarget() == BeforeRestView.Get() && !Obj(Bed, TEXT("RestPreviousView")),
+    TEXT("The second wake restores the original view and clears the temporary reference"));
   if (Monitor->FindFunction(TEXT("HasReadShutdownOrder")))
   {
    auto* Saved = UGameplayStatics::LoadGameFromSlot(Prefix+TEXT("_Auto"), 0);

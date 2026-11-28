@@ -309,6 +309,7 @@ bool Preview()
 #include "StationFinalePolish.inl"
 #include "StationSpokenCaptions.inl"
 #include "StationAcceptance.inl"
+#include "StationRestCamera.inl"
 
 namespace StationDialogue {
 void FocusNarrativeButtons(const StoryPilot::FStoryAssets& S)
@@ -501,6 +502,7 @@ public:
   if(Param(TEXT("StationReviewMerge")))Once([](){StationReviewMerge::Apply();});
   if(Param(TEXT("StationDialogue")))Once([](){StationDialogue::Apply();});
   if(Param(TEXT("StationAcceptance")))Once([](){StationAcceptance::Apply();});
+  if(Param(TEXT("StationRestCamera")))Once([](){StationRestCamera::Apply();});
   if(Param(TEXT("StationInteractionProfile")))FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([](float){return InstrumentRuntimePolish::Profile();}),0.f);
   if(Param(TEXT("StoryReceptionData")))Once([](){StoryPilot::UpdateBriefFrequency();});
   if(Param(TEXT("StoryPilotVerify")))Check([](){return StoryPilotVerify::Tick();});
