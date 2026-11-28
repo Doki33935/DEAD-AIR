@@ -78,6 +78,22 @@ bool Tick(){
   Expect(!Widget(TEXT("MainContinue"))->GetIsEnabled(),TEXT("Continue disabled without valid autosave"));
   Click(TEXT("MainLoad"));Expect(Page()==2&&!Widget(TEXT("Slot1"))->GetIsEnabled()&&!Widget(TEXT("Slot2"))->GetIsEnabled()&&!Widget(TEXT("Slot3"))->GetIsEnabled(),TEXT("Three empty load slots disabled"));Click(TEXT("SlotsBack"));Expect(Page()==0,TEXT("Back returns to main"));
   Click(TEXT("MainSettings"));Expect(Page()==3,TEXT("Settings opens"));auto P=Obj(M,TEXT("Prefs"));CastChecked<USlider>(Widget(TEXT("MasterSlider")))->OnValueChanged.Broadcast(.37f);CastChecked<USlider>(Widget(TEXT("MasterSlider")))->OnMouseCaptureEnd.Broadcast();CastChecked<UCheckBox>(Widget(TEXT("SubtitlesCheck")))->OnCheckStateChanged.Broadcast(false);Run(M,TEXT("SyncSettings"));Number(P,TEXT("MasterVolume"),1);Bool(P,TEXT("Subtitles"),true);Run(M,TEXT("InitializePreferences"));P=Obj(M,TEXT("Prefs"));Expect(FMath::IsNearlyEqual(Num(P,TEXT("MasterVolume")),.37,.001)&&!Flag(P,TEXT("Subtitles")),TEXT("Preferences round trip through disk"));Click(TEXT("SettingsBack"));
+  if (auto* Music = Cast<USlider>(Widget(TEXT("MusicSlider"))))
+  {
+   Click(TEXT("MainSettings"));
+   Expect(FMath::IsNearlyEqual(Music->GetValue(), 1.f), TEXT("Music uses full level in untouched preferences"));
+   Music->OnValueChanged.Broadcast(.28f);
+   Music->OnMouseCaptureEnd.Broadcast();
+   auto* Player = CastChecked<UAudioComponent>(Obj(M, TEXT("MenuMusic")));
+   Expect(FMath::IsNearlyEqual(Player->VolumeMultiplier, .56f * .28f, .001f) &&
+    FMath::IsNearlyEqual(Num(P, TEXT("MasterVolume")), .37, .001), TEXT("Music slider changes only the menu track immediately"));
+   Run(M, TEXT("InitializePreferences"));
+   Run(M, TEXT("SyncSettings"));
+   Expect(FMath::IsNearlyEqual(Music->GetValue(), .28f, .001f) &&
+    CastChecked<UTextBlock>(Widget(TEXT("MusicPercent")))->GetText().ToString() == TEXT("28%"),
+    TEXT("Music volume and percentage restore from preferences"));
+   Click(TEXT("SettingsBack"));
+  }
   Click(TEXT("MainExit"));Expect(Modal(),TEXT("Exit requires confirmation"));Click(TEXT("Cancel"));Expect(!Modal()&&Page()==0,TEXT("Cancel exit keeps main menu"));
   At=Now;Stage=1;return true;
  }
@@ -91,15 +107,62 @@ bool Tick(){
   Expect(ArtMin.X<=FrameMin.X+1&&ArtMin.Y<=FrameMin.Y+1&&ArtMax.X>=FrameMax.X-1&&ArtMax.Y>=FrameMax.Y-1,TEXT("Menu video covers the entire viewport"));
   Expect(FMath::IsNearlyEqual((ArtMax.X-ArtMin.X)/(ArtMax.Y-ArtMin.Y),16./9.,.01),TEXT("Menu video preserves source proportions"));
   Expect(FMath::IsNearlyEqual(Widget(TEXT("Panel_0"))->GetCachedGeometry().GetAbsolutePosition().X,FrameMin.X,1.0),TEXT("Main menu controls are aligned to the viewport's left edge"));
+  if (Widget(TEXT("CassetteRackBack")))
+   Expect(CastChecked<UCanvasPanelSlot>(Widget(TEXT("MainNew"))->Slot)->GetSize().X >= 550. &&
+     CastChecked<UCanvasPanelSlot>(Widget(TEXT("CassetteRackBack"))->Slot)->GetPosition().X +
+     CastChecked<UCanvasPanelSlot>(Widget(TEXT("CassetteRackBack"))->Slot)->GetSize().X < 660. &&
+     Widget(TEXT("CassetteRackShelf4"))->GetVisibility() == ESlateVisibility::HitTestInvisible,
+     TEXT("Large cassette controls share a rack whose artwork leaves the hit area free"));
+  for (const auto* Name : {TEXT("MainNew"), TEXT("MainContinue"), TEXT("MainLoad"), TEXT("MainSettings"), TEXT("MainExit")})
+  {
+   auto* Button = CastChecked<UButton>(Widget(Name));
+   auto* Art = Cast<UImage>(Button->GetContent());
+   Expect(Art && Cast<UTexture2D>(Art->Brush.GetResourceObject()), TEXT("The menu action uses a cassette sprite"));
+   if (!Art) continue;
+   Button->OnHovered.Broadcast();
+   Expect(Art->RenderTransform.Translation.Y > 0 && Art->RenderTransform.Scale.Y < 1,
+    TEXT("Hover depresses the artwork while the button hit area stays fixed"));
+   Button->OnUnhovered.Broadcast();
+   Expect(Art->RenderTransform.Translation.IsNearlyZero() && Art->RenderTransform.Scale.Equals(FVector2D(1, 1)),
+    TEXT("Leaving the cassette restores its original pose"));
+  }
   auto Movie=LoadObject<UMediaPlayer>(nullptr,TEXT("/Game/UI/Media/MP_MenuBackground.MP_MenuBackground"));Expect(Movie&&Movie->IsPlaying()&&Movie->GetVideoTrackDimensions(INDEX_NONE,INDEX_NONE).X>0,TEXT("Video decodes and plays on current RHI"));
   Expect(Movie->GetPlayerName()==TEXT("ElectraPlayer")&&VideoTexture->GetMediaPlayer()==Movie&&VideoTexture->GetWidth()==1920&&VideoTexture->GetHeight()==1080,TEXT("Saved media texture receives decoded frames after reload"));Shot(TEXT("menu-main.png"));At=Now;Stage=11;return true;
  }
- if(Stage==11&&Now>At+1){Click(TEXT("MainSettings"));Shot(TEXT("menu-settings.png"));At=Now;Stage=12;return true;}
+ if(Stage==11&&Now>At+1){Click(TEXT("MainSettings"));Shot(TEXT("menu-settings.png"));At=Now;Stage=FParse::Param(FCommandLine::Get(), TEXT("SettingsDropdownPreview")) ? 117 : 12;return true;}
+ if(Stage==117&&Now>At+.45){ClickSlate(Widget(TEXT("VideoAntialiasing")));At=Now;Stage=118;return true;}
+ if(Stage==118&&Now>At+.35){Shot(TEXT("menu-settings-dropdown.png"));At=Now;Stage=119;return true;}
+ if(Stage==119&&Now>At+.35){FSlateApplication::Get().DismissAllMenus();At=Now;Stage=12;return true;}
  if(Stage==12&&Now>At+1){
   auto CenterY=[&](const TCHAR* Name){const auto& Geo=Widget(Name)->GetCachedGeometry();return Geo.LocalToAbsolute(Geo.GetLocalSize()*.5).Y;};
   Expect(FMath::IsNearlyEqual(CenterY(TEXT("SubtitlesCheck")),CenterY(TEXT("SubtitleOption")),1.),TEXT("The subtitle checkbox and label share the same vertical center"));
   auto* Mode = CastChecked<UComboBoxString>(Widget(TEXT("VideoMode")));
   auto* Resolution = CastChecked<UComboBoxString>(Widget(TEXT("VideoResolution")));
+  auto* AA = CastChecked<UComboBoxString>(Widget(TEXT("VideoAntialiasing")));
+  for (const auto* Combo : {Mode, Resolution, AA})
+  {
+   const auto& Row = Combo->ItemStyle;
+   Expect(Row.TextColor.GetSpecifiedColor().GetLuminance() > .85f &&
+    Row.SelectedTextColor.GetSpecifiedColor().GetLuminance() > .85f &&
+    Row.EvenRowBackgroundBrush.TintColor.GetSpecifiedColor().GetLuminance() < .10f &&
+    Row.ActiveBrush.TintColor.GetSpecifiedColor().GetLuminance() < .22f,
+    TEXT("Dropdown text stays light on dark normal and selected rows"));
+  }
+  TArray<UWidget*> Widgets;
+  View->WidgetTree->GetAllWidgets(Widgets);
+  Expect(!Widgets.ContainsByPredicate([](const UWidget* Item)
+  {
+   auto* Caption = Cast<UTextBlock>(Item);
+   return Caption && Caption->GetText().ToString().Contains(TEXT("субтитры"), ESearchCase::IgnoreCase) &&
+    Caption->GetText().ToString().Contains(TEXT("сразу"), ESearchCase::IgnoreCase);
+  }), TEXT("The redundant audio and subtitles caption is absent"));
+  Expect(AA->GetOptionCount() == 3 && AA->GetSelectedOption() == TEXT("FXAA"), TEXT("Video menu offers three AA modes and defaults to FXAA"));
+  auto* Music = CastChecked<UAudioComponent>(Obj(M, TEXT("MenuMusic")));
+  Expect(Music->IsPlaying() && Music->Sound && Music->Sound->GetFName() == TEXT("SW_MenuMusic"),
+   TEXT("The supplied ambient track keeps playing while browsing settings"));
+  const auto* Score = Cast<USoundWave>(Music->Sound);
+  Expect(Score && Score->bLooping && Score->NumChannels == 2 && FMath::IsNearlyEqual(Score->Duration, 86.52f, .03f),
+   TEXT("The main menu loops both supplied tracks as a single stereo mix"));
   Expect(Mode->GetOptionCount() == 2 && Mode->GetSelectedIndex() >= 0 && Resolution->GetOptionCount() >= 1 && Resolution->GetSelectedIndex() >= 0,
     TEXT("Video menu shows the current mode and supported resolutions"));
   if (FParse::Param(FCommandLine::Get(), TEXT("TestVideoApply")))
@@ -112,6 +175,7 @@ bool Tick(){
    const auto Target = Resolution->FindOptionIndex(TEXT("1280×720")) >= 0 ? FString(TEXT("1280×720")) : Resolution->GetSelectedOption();
    Resolution->SetSelectedOption(Target);
    Mode->SetSelectedIndex(1);
+   AA->SetSelectedIndex(2);
    ClickSlate(Widget(TEXT("VideoApply")));
    FString X, Y;
    check(Target.Split(TEXT("×"), &X, &Y));
@@ -138,6 +202,8 @@ bool Tick(){
   Settings->GetResolutionScaleInformationEx(Normalized, Scale, Min, Max);
   const float Target = 100.f * FMath::Min(float(ExpectedResolution.X)/Desktop.X,float(ExpectedResolution.Y)/Desktop.Y);
   Expect(FMath::IsNearlyEqual(Scale,FMath::Clamp(Target,Min,Max),.2f),TEXT("Fullscreen applies the corresponding 3D resolution scale"));
+  Expect(IConsoleManager::Get().FindConsoleVariable(TEXT("r.AntiAliasingMethod"))->GetInt() == 2,
+   TEXT("Apply switches the actual renderer to TAA"));
   CheckBack(true);
   Expect(Page()==0,TEXT("Slate click at the visible Back button lands after fullscreen resize"));
   At=Now;Stage=121;return true;
@@ -145,10 +211,16 @@ bool Tick(){
  if(Stage==121&&Now>At+.4){
   ClickSlate(Widget(TEXT("MainSettings")));
   Expect(Page()==3,TEXT("Slate click at the visible Settings button lands in fullscreen"));
+  Run(M,TEXT("InitializePreferences"));
+  auto* Prefs = Obj(M,TEXT("Prefs"));
+  Expect(FindFProperty<FIntProperty>(Prefs->GetClass(),TEXT("AntialiasingMethod"))->GetPropertyValue_InContainer(Prefs) == 2 &&
+   CastChecked<UComboBoxString>(Widget(TEXT("VideoAntialiasing")))->GetSelectedIndex() == 2,
+   TEXT("The selected antialiasing method survives a preference reload"));
   At=Now;Stage=122;return true;
  }
  if(Stage==122&&Now>At+.4){
   CastChecked<UComboBoxString>(Widget(TEXT("VideoMode")))->SetSelectedIndex(0);
+  CastChecked<UComboBoxString>(Widget(TEXT("VideoAntialiasing")))->SetSelectedIndex(0);
   ClickSlate(Widget(TEXT("VideoApply")));
   At=Now;Stage=123;return true;
  }
@@ -157,6 +229,8 @@ bool Tick(){
   Settings->LoadSettings(true);
   Expect(Settings->GetFullscreenMode()==EWindowMode::Windowed && Settings->GetScreenResolution()==ExpectedResolution,
     TEXT("Windowed mode and resolution persist in GameUserSettings"));
+  Expect(IConsoleManager::Get().FindConsoleVariable(TEXT("r.AntiAliasingMethod"))->GetInt() == 0,
+   TEXT("The Off option disables AA in the renderer"));
   ClickSlate(Widget(TEXT("SettingsBack")));
   Expect(Page()==0,TEXT("Slate click lands again after returning to windowed mode"));
   Settings->SetScreenResolution(OldResolution);
@@ -169,6 +243,7 @@ bool Tick(){
  }
  if(Stage==2&&Previous.Get()!=M&&Flag(M,TEXT("InGame"))){
   if (DismissStoryIntro(M)) return true;
+  Expect(!CastChecked<UAudioComponent>(Obj(M, TEXT("MenuMusic")))->IsPlaying(), TEXT("Menu music does not follow the player into the room"));
   AActor* DeckActor=nullptr;for(TActorIterator<AActor> It(W);It;++It)if(It->GetClass()->GetName()==TEXT("BP_TapeDeckIntegrated_C"))DeckActor=*It;Expect(W->GetMapName().Contains(TEXT("StationIntegrationMap"))&&DeckActor,TEXT("New game opens shared workstation with deck"));if(DeckActor){Run(DeckActor,TEXT("InsertTape"));Number(DeckActor,TEXT("PositionSeconds"),5.2);Run(DeckActor,TEXT("DeckFastForward"));}
   auto R=Obj(M,TEXT("Radio"));Expect(R&&!UGameplayStatics::IsGamePaused(W),TEXT("New game reaches playable radio"));Expect(Flag(M,TEXT("AutoAvailable")),TEXT("New game creates valid autosave"));Expect(FMath::IsNearlyEqual(Num(Obj(M,TEXT("Prefs")),TEXT("MasterVolume")),.37,.001),TEXT("Preferences survive level transition"));
   Number(R,TEXT("FineFrequencyKHz"),153450);Number(R,TEXT("Volume"),.73);Number(R,TEXT("Filter"),.42);Bool(R,TEXT("Powered"),true);Run(R,TEXT("RefreshReception"));Run(R,TEXT("UpdatePresentation"));

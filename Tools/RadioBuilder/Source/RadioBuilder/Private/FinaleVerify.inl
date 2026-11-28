@@ -257,6 +257,13 @@ bool Tick()
   if (Monitor->FindFunction(TEXT("HasReadShutdownOrder")))
   {
    Expect(!Story(TEXT("FinalePleaPlayed")), TEXT("Leaving the terminal before reading the order does not start the plea"));
+   if (Manager->FindFunction(TEXT("RequiresShutdownMail")))
+   {
+    Expect(HUD->GetWidgetFromName(TEXT("ShutdownMailPrompt"))->IsVisible(), TEXT("Unread shutdown order keeps an explicit mail prompt"));
+    Expect(InteractionAccess::FocusActor(World, Radio), TEXT("The radio is reachable before reading the shutdown order"));
+    Next(911);
+    return true;
+   }
    Expect(InteractionAccess::FocusActor(World, Monitor), TEXT("The player can return to read the shutdown order"));
    Next(93);
    return true;
@@ -271,6 +278,19 @@ bool Tick()
   }
   Expect(InteractionAccess::FocusActor(World, Radio), TEXT("The player can approach the receiver while the plea plays"));
   Next(10);
+  return true;
+ case 911:
+  if (Now < At + .85) return true;
+  Press(Radio, TEXT("Click_Power"));
+  Expect(Flag(Radio, TEXT("Powered")) && !Story(TEXT("FinaleRadioOff")) && !Story(TEXT("FinaleRunning")),
+   TEXT("Physical OFF cannot advance the ending until the shutdown order is read"));
+  InteractionAccess::Back(World);
+  Next(912);
+  return true;
+ case 912:
+  if (Now < At + .85) return true;
+  Expect(InteractionAccess::FocusActor(World, Monitor), TEXT("The player can return to read the shutdown order"));
+  Next(93);
   return true;
  case 93:
   if (Now < At + .85) return true;
@@ -319,6 +339,12 @@ bool Tick()
   if (Now < At + 2.2) return true;
   Expect(Story(TEXT("FinaleRunning")) && !Control->bEnableClickEvents, TEXT("Returning from the radio starts the cinematic once and locks interaction"));
   Expect(Inspector->IsVisible() == Good, TEXT("Only the good ending shows the supplied inspector silhouette"));
+  if (Manager->GetClass()->FindPropertyByName(TEXT("EndingMusic")))
+  {
+   auto* Score = CastChecked<UAudioComponent>(Obj(Manager, TEXT("EndingMusic")));
+   Expect(Score->Sound && Score->Sound->GetFName() == TEXT("SW_FinaleMusic") && Score->IsPlaying() == !Good,
+    TEXT("The trailer cue plays only in the dish ending"));
+  }
   if (!Good)
   {
    const auto Angle = Reflector ? Reflector->GetComponentRotation() : Dish->GetActorRotation();

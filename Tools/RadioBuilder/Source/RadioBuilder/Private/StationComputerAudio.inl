@@ -55,6 +55,53 @@ void ComputerSpeaker(const FStoryAssets& S)
  Flow(G, Exec, UAudioComponent::StaticClass(), TEXT("Stop"), Playing);
 }
 
+void PowerLifecycle(const FStoryAssets& S)
+{
+ if (Graph(S.Manager, TEXT("OnComputerPoweredOff"))) return;
+ Declare(S.Manager, {TEXT("OnComputerPoweredOff")});
+
+ UEdGraphPin* Exec = nullptr;
+ auto* G = Reset(S.Manager, TEXT("OnComputerPoweredOff"), Exec);
+ auto* Actions = Node<UK2Node_ExecutionSequence>(G);
+ Actions->AllocateDefaultPins();
+ Link(Exec, Pin(Actions, TEXT("execute")));
+ auto* RecordingRepeat = And(G, V(G, TEXT("StoryPCReplay")),
+   And(G, V(G, TEXT("StoryRecording")), Eq(G, V(G, TEXT("StorySource")), TEXT("1"))));
+ auto* CancelCapture = Pin(Branch(G, Actions->GetThenPinGivenIndex(0), RecordingRepeat), TEXT("then"));
+ Assign(G, CancelCapture, TEXT("StoryRecording"), nullptr, TEXT("false"));
+ Exec = Actions->GetThenPinGivenIndex(1);
+ Invoke(S.Manager, G, Exec, TEXT("StopComputerArchive"));
+ BlueprintReadability::Layout(*G, true);
+
+ G = Graph(S.Manager, TEXT("PlayComputerArchive"));
+ auto* BeforePlayback = LatestShiftIntegration::FindCall(G, TEXT("Stop"));
+ auto* Speaker = Pin(BeforePlayback, TEXT("self"))->LinkedTo[0]->GetOwningNode();
+ auto* Monitor = Pin(Speaker, TEXT("self"))->LinkedTo[0];
+ auto* Start = Pin(BeforePlayback, TEXT("execute"));
+ Exec = UnlinkInput(Start);
+ auto* Powered = Ext(G, S.Monitor->GeneratedClass, TEXT("Powered"), Monitor);
+ Link(Pin(Branch(G, Exec, Powered), TEXT("then")), Start);
+ BlueprintReadability::Layout(*G, true);
+ Compile(S.Manager);
+
+ G = Graph(S.Monitor, TEXT("TogglePower"));
+ auto* Out = Pin(LatestShiftIntegration::FindCall(G, TEXT("ApplyPowerState")), TEXT("then"));
+ const auto Tail = Out->LinkedTo;
+ Out->BreakAllPinLinks();
+ Actions = Node<UK2Node_ExecutionSequence>(G);
+ Actions->AllocateDefaultPins();
+ Link(Out, Pin(Actions, TEXT("execute")));
+ Exec = Pin(Branch(G, Actions->GetThenPinGivenIndex(0), Not(G, V(G, TEXT("Powered")))), TEXT("then"));
+ auto* Manager = Actor(G, Exec, S.Manager);
+ Exec = Pin(Branch(G, Exec, Valid(G, Manager)), TEXT("then"));
+ CallTo(G, Exec, S.Manager, TEXT("OnComputerPoweredOff"), Manager);
+ for (auto* Next : Tail) Link(Actions->GetThenPinGivenIndex(1), Next);
+ BlueprintReadability::Layout(*G, true);
+ Compile(S.Monitor);
+ Save(S.Manager);
+ Save(S.Monitor);
+}
+
 void Routing(const FStoryAssets& S)
 {
  for (const auto* Name : {TEXT("StoryArchiveAction"), TEXT("ListenStoryTX")})

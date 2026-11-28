@@ -460,6 +460,13 @@ void Apply()
 }
 }
 #include "VideoSettings.inl"
+#include "StationFinish.inl"
+#include "StationArtbook.inl"
+#include "StationSound.inl"
+#include "CassetteMenuRevision.inl"
+#include "StationSettingsPolish.inl"
+#include "StationDelivery.inl"
+#include "StationRelease.inl"
 class FRadioBuilderModule : public IModuleInterface {
 public:
  void StartupModule() override {
@@ -503,6 +510,18 @@ public:
   if(Param(TEXT("StationDialogue")))Once([](){StationDialogue::Apply();});
   if(Param(TEXT("StationAcceptance")))Once([](){StationAcceptance::Apply();});
   if(Param(TEXT("StationRestCamera")))Once([](){StationRestCamera::Apply();});
+  if(Param(TEXT("StationFinish")))Once([](){
+   StationFinish::Apply();
+   if(FParse::Param(FCommandLine::Get(), TEXT("StationComputerSounds"))) StationSound::UpdateComputerSounds();
+  });
+  if(Param(TEXT("StationArtbook")))Check([](){return StationArtbook::Tick();});
+  if(Param(TEXT("StationSound")))Once([](){StationSound::Apply();});
+  if(Param(TEXT("StationDevicePlayback")))Once([](){StationSound::UpdateDevicePlayback();});
+  if(Param(TEXT("CassetteMenuRevision")))Once([](){CassetteMenuRevision::Apply();});
+  if(Param(TEXT("StationSettingsPolish")))Once([](){StationSettingsPolish::Apply();});
+  if(Param(TEXT("StationDimRoom")))Once([](){StationSettingsPolish::DimRoom();});
+  if(Param(TEXT("StationDelivery")))Once([](){StationDelivery::Apply();});
+  if(Param(TEXT("StationRelease")))Once([](){StationRelease::Apply();});
   if(Param(TEXT("StationInteractionProfile")))FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([](float){return InstrumentRuntimePolish::Profile();}),0.f);
   if(Param(TEXT("StoryReceptionData")))Once([](){StoryPilot::UpdateBriefFrequency();});
   if(Param(TEXT("StoryPilotVerify")))Check([](){return StoryPilotVerify::Tick();});

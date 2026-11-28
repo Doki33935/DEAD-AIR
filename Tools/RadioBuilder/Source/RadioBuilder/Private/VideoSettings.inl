@@ -83,6 +83,45 @@ void AddResolution(UEdGraph* G, UEdGraphPin*& Exec, UEdGraphPin* Option)
  Exec = Select->GetThenPinGivenIndex(1);
 }
 
+void StyleCombo(UComboBoxString* Combo)
+{
+ const FSlateColor Text(FLinearColor(.88f, .93f, .98f));
+ const FSlateColor Selected(FLinearColor(.95f, .99f, 1.f));
+ const FSlateColorBrush Panel(FLinearColor(.028f, .045f, .070f));
+ const FSlateColorBrush Hover(FLinearColor(.085f, .155f, .216f));
+ const FSlateColorBrush Active(FLinearColor(.105f, .206f, .273f));
+ Combo->ForegroundColor = Text;
+ auto& Button = Combo->WidgetStyle.ComboButtonStyle;
+ Button.SetMenuBorderBrush(Panel);
+ Button.ButtonStyle.SetNormal(Panel).SetHovered(Hover).SetPressed(Active)
+  .SetNormalForeground(Text).SetHoveredForeground(Selected).SetPressedForeground(Selected);
+ Combo->ItemStyle.SetUseParentRowBrush(false)
+  .SetEvenRowBackgroundBrush(Panel).SetOddRowBackgroundBrush(Panel)
+  .SetEvenRowBackgroundHoveredBrush(Hover).SetOddRowBackgroundHoveredBrush(Hover)
+  .SetActiveBrush(Active).SetActiveHoveredBrush(Active)
+  .SetInactiveBrush(Active).SetInactiveHoveredBrush(Hover)
+  .SetSelectorFocusedBrush(Active).SetTextColor(Text).SetSelectedTextColor(Selected);
+}
+
+void StylePublishedSettings(UWidgetBlueprint* Menu)
+{
+ auto* Tree = Menu->WidgetTree.Get();
+ for (const auto* Name : {TEXT("VideoMode"), TEXT("VideoResolution"), TEXT("VideoAntialiasing")})
+  if (auto* Combo = Cast<UComboBoxString>(Tree->FindWidget(Name))) StyleCombo(Combo);
+
+ TArray<UWidget*> Widgets;
+ Tree->GetAllWidgets(Widgets);
+ for (auto* Widget : Widgets)
+  if (auto* Caption = Cast<UTextBlock>(Widget))
+  {
+   const FString Text = Caption->GetText().ToString();
+   if (Text == TEXT("Изменения применяются сразу") ||
+       Text == TEXT("Звук и субтитры меняются сразу") ||
+       Text == TEXT("Звук и субтитры применяются сразу"))
+    Tree->RemoveWidget(Caption);
+  }
+}
+
 void AddWidgets(UWidgetBlueprint* Menu)
 {
  auto* Tree = Menu->WidgetTree.Get();
@@ -118,14 +157,8 @@ void AddWidgets(UWidgetBlueprint* Menu)
   }
   Combo->bIsVariable = true;
   Combo->Font = Font;
-  Combo->ForegroundColor = FSlateColor(FLinearColor(.91, .94, .99));
   Combo->ContentPadding = FMargin(13, 5);
   Combo->MaxListHeight = 330.f;
-  auto& Style = Combo->WidgetStyle.ComboButtonStyle;
-  Style.ButtonStyle.SetNormal(FSlateColorBrush(FLinearColor(.042, .065, .105)));
-  Style.ButtonStyle.SetHovered(FSlateColorBrush(FLinearColor(.077, .115, .172)));
-  Style.ButtonStyle.SetPressed(FSlateColorBrush(FLinearColor(.1, .15, .22)));
-  Style.SetMenuBorderBrush(FSlateColorBrush(FLinearColor(.042, .065, .105)));
  }
  if (!Tree->FindWidget(TEXT("VideoApply")))
  {
@@ -152,12 +185,7 @@ void AddWidgets(UWidgetBlueprint* Menu)
   Place(Hint, {880, 852}, {830, 44});
  }
  FitSlotLabels(Menu);
- Tree->ForEachWidget([](UWidget* Widget)
- {
-  if (auto* Caption = Cast<UTextBlock>(Widget))
-   if (Caption->GetText().ToString() == TEXT("Изменения применяются сразу"))
-    Caption->SetText(FText::FromString(TEXT("Звук и субтитры меняются сразу")));
- });
+ StylePublishedSettings(Menu);
  FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(Menu);
 }
 

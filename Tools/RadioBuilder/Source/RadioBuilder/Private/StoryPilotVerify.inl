@@ -1,3 +1,5 @@
+#include "Curves/CurveVector.h"
+
 namespace StoryPilotVerify {
 using namespace MenuVerify;
 
@@ -21,6 +23,8 @@ bool ClickInGameWindow(UButton* Button)
  if (!Widget.IsValid()) return false;
  const auto Window = Slate.FindWidgetWindow(Widget.ToSharedRef());
  if (!Window.IsValid()) return false;
+ Window->BringToFront(true);
+ Slate.ReleaseAllPointerCapture();
  const auto Geometry = Button->GetCachedGeometry();
  const auto Cursor = Geometry.LocalToAbsolute(Geometry.GetLocalSize() * .5);
  const auto Path = Slate.LocateWindowUnderMouse(Cursor, {Window.ToSharedRef()}, false, 0);
@@ -115,7 +119,10 @@ bool Tick()
  const bool ManualTape = Manager->FindFunction(TEXT("RecordNightTX")) != nullptr;
  const bool LiveFlow = Manager->FindFunction(TEXT("WatchSOSTuning")) != nullptr;
  const bool RestMotion = Bed->FindFunction(TEXT("BeginRestCamera")) != nullptr;
+ const bool ShapedStand = Bed->FindFunction(TEXT("UpdateStandingPose")) != nullptr;
  const bool RestCameraOnly = FParse::Param(FCommandLine::Get(), TEXT("StoryRestCameraOnly"));
+ const bool ReportOnly = FParse::Param(FCommandLine::Get(), TEXT("StoryReportOnly"));
+ const bool AutoSOS = Manager->FindFunction(TEXT("WatchSOSArchive")) != nullptr;
  const bool T1GeometryOnly = FParse::Param(FCommandLine::Get(), TEXT("StoryT1GeometryOnly"));
  auto Press = [&](UObject* Actor, const TCHAR* Component)
  {
@@ -169,6 +176,12 @@ bool Tick()
   if (RestCameraOnly)
   {
    if (!RestMotion) { Expect(false, TEXT("The station has the new rest camera")); Finish(); return true; }
+   if (Manager->FindFunction(TEXT("RequiresShutdownMail")))
+   {
+    const auto* Offset = LoadObject<UCurveVector>(nullptr, TEXT("/Game/Bed_mechanic/CV_StandOffset"));
+    Expect(Offset && FMath::IsNearlyEqual(Offset->GetVectorValue(1.20f).Z, 24., .2),
+     TEXT("The stand stops at a 24 cm camera lift"));
+   }
    Bool(Manager, TEXT("isShiftComplete"), true);
    Bool(Manager, TEXT("StoryT0Captured"), true);
    Bool(Manager, TEXT("StoryTimerArmed"), true);
@@ -227,6 +240,11 @@ bool Tick()
   At = Now;
   return true;
  case 30:
+  if (ReportOnly)
+  {
+   Expect(Tap(TEXT("CreateSendReport")) && CastChecked<UWidgetSwitcher>(UI->GetWidgetFromName(TEXT("JournalManager")))->GetActiveWidgetIndex() == 1,
+    TEXT("An incomplete report stays open for correction"));
+  }
   Expect(Tap(TEXT("Option_1")) && Tap(TEXT("CreateSendReport")) && Story(TEXT("isShiftComplete")), TEXT("Control report 27 yields base confirmation"));
   {
    const auto* InboxField = FindFProperty<FArrayProperty>(Monitor->GetClass(), TEXT("ST_term_ref"));
@@ -247,8 +265,9 @@ bool Tick()
    Run(Manager, TEXT("PlayStationReceipt"));
    Expect(Num(Manager, TEXT("StoryThoughtUntil")) == Until, TEXT("Re-entering the receipt does not start the acknowledgement again"));
   }
-  Tap(TEXT("BJRepBack"));
-  Tap(TEXT("JournalClose"));
+  Expect(!UI->GetWidgetFromName(TEXT("BJRepBack")) && !UI->GetWidgetFromName(TEXT("FinaleReportBack")) &&
+    Tap(TEXT("JournalClose")), TEXT("A submitted report returns to the journal without either report back button"));
+  if (ReportOnly) { Finish(); return true; }
   Stage = 4;
   At = Now;
   return true;
@@ -419,6 +438,14 @@ bool Tick()
  case 8:
   InteractionVerify::ViewportButton(World, EKeys::LeftMouseButton, false);
   Expect(Story(TEXT("StoryResting")) && Shift() == 0 && !Player->bEnableClickEvents, TEXT("Sleep locks input before changing shift"));
+  if (ShapedStand)
+  {
+   Expect(FMath::Abs(Player->PlayerCameraManager->GetCameraLocation().Z - BeforeRestHeight) < 10.,
+    TEXT("The stand starts with a small weight shift instead of an immediate rise"));
+   Stage = 801;
+   At = Now;
+   return true;
+  }
   if (RestMotion)
   {
    Expect(Player->PlayerCameraManager->GetCameraLocation().Z > BeforeRestHeight + 8.,
@@ -428,8 +455,16 @@ bool Tick()
   else
    Photo(TEXT("eyes-closing.png"));
   break;
+ case 801:
+  if (Now < At + .42) return true;
+  Expect(Player->PlayerCameraManager->GetCameraLocation().Z > BeforeRestHeight + 14.,
+   TEXT("The camera rises before the first sleep fade"));
+  Photo(TEXT("stand-before-sleep.png"));
+  Stage = 9;
+  At = Now;
+  return true;
  case 9:
-  if (Now < At + (RestMotion ? 2.9 : 2.45)) return true;
+  if (Now < At + (ShapedStand ? 3.35 : RestMotion ? 2.9 : 2.45)) return true;
   Expect(Shift() == 1 && !Story(TEXT("StoryResting")) && Player->bEnableClickEvents && Story(TEXT("StoryBriefCaptured")), TEXT("Wake opens the eyes at 23:20 and keeps the timed brief"));
   if (RestMotion)
    Expect(Player->GetViewTarget() == BeforeRestView.Get() && !Obj(Bed, TEXT("RestPreviousView")),
@@ -632,6 +667,16 @@ bool Tick()
   Expect(Receiver->Sound && Receiver->Sound->GetFName() == TEXT("SW_ClimberSOS") && Receiver->IsPlaying() && Receiver->VolumeMultiplier > .02f,
     TEXT("SOS is playing through the physical receiver at 153.450"));
   if (ManualTape) Expect(SpectrumReceiving() == 1.f, TEXT("A live tuned call enables the spectrum plot"));
+  if (AutoSOS)
+  {
+   Expect(Story(TEXT("StorySOSRecording")) && !Story(TEXT("StorySOSCaptured")),
+    TEXT("Incoming SOS starts automatic recording before the player presses Record"));
+   Run(Manager, TEXT("ReplayStationSignal"));
+   auto* Replay = Cast<UAudioComponent>(Obj(Manager, TEXT("StoryArchiveAudio")));
+   Expect(Receiver->IsPlaying() && (!Replay || !Replay->IsPlaying()), TEXT("Unsaved SOS cannot play a repeat or stop the live capture"));
+   Run(Manager, TEXT("ToggleStoryRecording"));
+   Expect(Story(TEXT("StorySOSRecording")), TEXT("Pressing Record does not cancel the active SOS capture"));
+  }
   Tune(153475);
   Expect(Receiver->VolumeMultiplier < .001f, TEXT("An unrelated frequency cannot play SOS speech"));
   if (Monitor->FindFunction(TEXT("HasReadShutdownOrder")))
@@ -642,6 +687,15 @@ bool Tick()
   At = Now;
   return true;
  case 130:
+  if (AutoSOS)
+  {
+   if (Now < At + .65) return true;
+   Expect(!Story(TEXT("StorySOSRecording")) && !Story(TEXT("StorySOSCaptured")) && !Visible(TEXT("StoryListenSOS")),
+    TEXT("Losing the signal discards the partial capture and leaves archive playback locked"));
+   Tune(153450);
+   Expect(!Receiver->IsPlaying(), TEXT("Retuning cannot resume the interrupted SOS before a fresh recording starts"));
+   Stage = 1301; At = Now; return true;
+  }
   if (LiveFlow) Expect(Tap(TEXT("StorySourceRadio")), TEXT("The operator can select radio after digitizing T1"));
   Expect(Tap(TEXT("StoryRecord")) && !Story(TEXT("StoryRecording")), TEXT("Recording refuses an unrelated channel"));
   Tune(153450);
@@ -655,6 +709,10 @@ bool Tick()
   Stage = 131;
   At = Now;
   return true;
+ case 1301:
+  if (Now < At + 12 && !Story(TEXT("StorySOSRecording"))) return true;
+  Expect(Story(TEXT("StorySOSRecording")) && Receiver->IsPlaying(), TEXT("Retuning restarts SOS capture from the beginning"));
+  Stage = 132; At = Now; return true;
  case 131:
   Expect(!Story(TEXT("StoryRecording")) && !Story(TEXT("StorySOSCaptured")), TEXT("Losing radio reception interrupts the recording"));
   if (Spoken)
@@ -677,9 +735,19 @@ bool Tick()
    TEXT("The PC repeat is recorded without retuning or restarting its playback"));
   Stage = 132; At = Now; return true;
  case 132:
-  if (Now < At + 35 && Story(TEXT("StoryRecording"))) return true;
-  Expect(!Story(TEXT("StoryRecording")) && Story(TEXT("StorySOSCaptured")) && Visible(TEXT("StoryListenSOS")), TEXT("A full SOS repeat saves automatically and unlocks its archive entry"));
-  if (LiveFlow) Expect(Num(Manager, TEXT("StorySOSOffset")) > .3, TEXT("The saved SOS begins at the actual recording position"));
+  if (Now < At + 35 && (Story(TEXT("StoryRecording")) || (AutoSOS && Story(TEXT("StorySOSRecording"))))) return true;
+  Expect(!Story(TEXT("StoryRecording")) && Story(TEXT("StorySOSCaptured")) && Visible(TEXT("StoryListenSOS")), TEXT("A full SOS capture unlocks its archive entry"));
+  if (AutoSOS)
+  {
+   Expect(FMath::IsNearlyZero(Num(Manager, TEXT("StorySOSOffset"))), TEXT("The automatic SOS archive contains the start of the call"));
+   auto* Saved = UGameplayStatics::LoadGameFromSlot(Prefix+TEXT("_Auto"), 0);
+   Expect(Saved && Flag(Saved, TEXT("StorySOSCaptured")), TEXT("Completing automatic capture saves immediately"));
+   Run(Manager, TEXT("ReplayStationSignal"));
+   auto* Replay = Cast<UAudioComponent>(Obj(Manager, TEXT("StoryArchiveAudio")));
+   Expect(Replay && Replay->IsPlaying() && Replay->Sound && Replay->Sound->GetFName() == TEXT("SW_ClimberSOS"),
+    TEXT("Once archived, SOS can be replayed on the terminal"));
+  }
+  else if (LiveFlow) Expect(Num(Manager, TEXT("StorySOSOffset")) > .3, TEXT("The saved SOS begins at the actual recording position"));
   if (RevisedSpeech)
    Expect(Story(TEXT("StorySOSThoughtHeard")) && ThoughtText() == TEXT("[Я] Если это правда, они всё ещё там."), TEXT("The protagonist's response to SOS is captioned once"));
   Run(Manager, TEXT("SaveAuto"));
@@ -700,8 +768,9 @@ bool Tick()
   }
   if (SecondShift)
   {
-   Run(Monitor, TEXT("OpenRecords"));
-   Stage = 133;
+   // Restoring the checkpoint can return the camera to room view.
+   Run(Player, TEXT("ReturnToDesk"));
+   Stage = 1321;
   }
   else
   {
@@ -710,6 +779,14 @@ bool Tick()
   }
   At = Now;
   return true;
+ case 1321:
+  if (Now < At + .75) return true;
+  Expect(InteractionAccess::FocusActor(World, Monitor), TEXT("The operator returns to the monitor after restoring the SOS checkpoint"));
+  Stage = 1322; At = Now; return true;
+ case 1322:
+  if (Now < At + .85) return true;
+  Run(Monitor, TEXT("OpenRecords"));
+  Stage = 133; At = Now; return true;
  case 133:
   Expect(Visible(TEXT("StorySOSHelp")) && Visible(TEXT("StorySOSDelegate")) && Visible(TEXT("StorySOSLocal")), TEXT("Captured SOS exposes all three approved outcomes"));
   Photo(TEXT("sos-choices.png"));
@@ -769,12 +846,13 @@ bool Tick()
   if (RestMotion) { Stage = 1371; At = Now; return true; }
   break;
  case 1371:
+  if (ShapedStand && Now < At + .76) return true;
   Expect(Shift() == 1 && !Player->bEnableClickEvents && Player->PlayerCameraManager->GetCameraLocation().Z > BeforeRestHeight + 8.,
    TEXT("Second rest also raises the camera while input stays locked"));
   Stage = 138;
   return true;
  case 138:
-  if (Now < At + (RestMotion ? 3.35 : 2.9)) return true;
+  if (Now < At + (ShapedStand ? 4.2 : RestMotion ? 3.35 : 2.9)) return true;
   if (RestMotion)
    Expect(Player->GetViewTarget() == BeforeRestView.Get() && !Obj(Bed, TEXT("RestPreviousView")),
     TEXT("The second wake restores the original view and clears the temporary reference"));
@@ -992,9 +1070,10 @@ bool Tick()
   {
    auto* Menu = CastChecked<UUserWidget>(Obj(Manager, TEXT("View")));
    auto* Enter = CastChecked<UButton>(Menu->GetWidgetFromName(TEXT("StoryIntroContinue")));
-   if (Story(TEXT("StoryIntroActive")) && !ClickInGameWindow(Enter) && Now < At + 1.5) return true;
-   Expect(!Story(TEXT("StoryIntroActive")) && Story(TEXT("StoryOrdersIssued")) && Player->bEnableClickEvents,
-     TEXT("The prologue button restores room controls and issues the first email"));
+   if (Story(TEXT("StoryIntroActive"))) ClickInGameWindow(Enter);
+   const bool Arrived = !Story(TEXT("StoryIntroActive")) && Story(TEXT("StoryOrdersIssued")) && Player->bEnableClickEvents;
+   if (!Arrived && Now < At + 2.0) return true;
+   Expect(Arrived, TEXT("The prologue button restores room controls and issues the first email"));
   }
   Finish();
   return true;

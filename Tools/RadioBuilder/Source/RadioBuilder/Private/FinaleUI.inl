@@ -62,13 +62,12 @@ void TerminalPages(const FStoryAssets& S)
   CastChecked<UTextBlock>(App->WidgetTree->FindWidget(Name))->SetColorAndOpacity(FSlateColor(FLinearColor(.81,.90,.89,1)));
  Button(App, Final, TEXT("FinaleRequestHelp"), TEXT("Настоять на выезде"), 42, 477, 407, 64, 24);
  Button(App, Final, TEXT("FinaleCloseReport"), TEXT("Закрыть отчёт"), 477, 477, 404, 64, 24);
- Button(App, Final, TEXT("FinaleReportBack"), TEXT("К журналу"), 42, 558, 407, 61, 22);
 
  auto* Records = CastChecked<UCanvasPanel>(App->WidgetTree->FindWidget(TEXT("RecordsPage")));
  auto* Hint = Button(App, Records, TEXT("FinaleFindHint"), TEXT("Подсказка поиска"), 38, 260, 262, 53, 20);
  auto* Tape = Button(App, Records, TEXT("FinaleSelectTape"), TEXT("T2 в лоток"), 326, 260, 262, 53, 20);
  for (auto* Button : {Hint, Tape}) Button->SetVisibility(ESlateVisibility::Collapsed);
- for (const auto* Name : {TEXT("FinaleRequestHelp"), TEXT("FinaleCloseReport"), TEXT("FinaleReportBack"), TEXT("FinaleFindHint"), TEXT("FinaleSelectTape")})
+ for (const auto* Name : {TEXT("FinaleRequestHelp"), TEXT("FinaleCloseReport"), TEXT("FinaleFindHint"), TEXT("FinaleSelectTape")})
  {
   auto* B = CastChecked<UButton>(App->WidgetTree->FindWidget(Name));
   B->IsFocusable = false;
@@ -102,9 +101,6 @@ void ConnectWidgets(const FStoryAssets& S)
   Exec = Pin(Branch(G, Exec, Valid(G, Manager)), TEXT("then"));
   CallTo(G, Exec, S.Manager, Pair.Value, Manager);
  }
- Exec = TerminalIntegration::Click(S.Screen, TEXT("FinaleReportBack"), UButton::StaticClass());
- CallTo(G, Exec, S.Monitor, TEXT("CloseReport"), V(G, TEXT("MonitorReference")));
-
  G = Graph(S.Manager, TEXT("RefreshStoryArchive"));
  auto* Update = LatestShiftIntegration::FindCall(G, TEXT("RequestRenderUpdate"));
  auto* Render = Pin(Update, TEXT("execute"));

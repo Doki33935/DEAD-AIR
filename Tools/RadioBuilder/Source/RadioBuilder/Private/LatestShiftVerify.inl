@@ -111,7 +111,6 @@ bool Tick()
   }
   break;
  case 4:
-  Expect(Tap(TEXT("UpdatePage_1")), TEXT("The journal update button can be clicked on the CRT"));
   Expect(Tap(TEXT("Zapischik_1")) && CastChecked<UWidgetSwitcher>(UI->GetWidgetFromName(TEXT("JournalManager")))->GetActiveWidgetIndex() == 1,
     TEXT("The report button opens the report panel"));
   break;
@@ -126,7 +125,8 @@ bool Tick()
     TEXT("Code 27 creates a receipt and completes the first shift"));
   break;
  case 6:
-  Expect(Tap(TEXT("BJRepBack")) && Tap(TEXT("JournalClose")), TEXT("Report and journal can be closed with the pointer"));
+  Expect(!UI->GetWidgetFromName(TEXT("BJRepBack")) && Tap(TEXT("JournalClose")),
+    TEXT("Accepted report returns to the journal, which can still be closed with the pointer"));
   break;
  case 7:
   Expect(Tap(TEXT("MailCaption")), TEXT("Mail remains reachable from the desktop"));

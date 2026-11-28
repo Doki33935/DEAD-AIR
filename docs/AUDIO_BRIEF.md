@@ -5,6 +5,21 @@
 
 На 27 ноября сюжетные дорожки подключены, включая присланный дубль после T2. Текущая задача — прослушать прохождение в игре и передать только нужные замены. Первоначальный план записи и форматы файлов приведены ниже.
 
+### Звуки станции из поставки 28 ноября
+
+| Звук | Источник и применение |
+|---|---|
+| Фон комнаты и ветер | `ambience_2.wav` и `winds_2.wav` из командной поставки. Подготовлены бесшовные петли. Фон стерео, ветер звучит из области окна. |
+| Сигнал почты и кнопка питания ЭЛТ | DRAGON-STUDIO, Pixabay Content License. Button Press 3 звучит при включении и выключении. [Distorted Electronic Click](https://pixabay.com/sound-effects/technology-distorted-electronic-click-472367/) · [Button Press 3](https://pixabay.com/sound-effects/film-special-effects-button-press-3-386171/) |
+| Клик интерфейса ЭЛТ | Короткий программно синтезированный тон в духе настольных интерфейсов начала 2000-х. [Скрипт синтеза](../Tools/RadioBuilder/Audio/prepare_station_effects.py) |
+| Клавиши деки | Короткий щелчок из присланного эффекта SoundReality, Pixabay Content License. Звучит у деки при нажатии PLAY, FF, STOP, REW и REC. [Closing Tape Cassette](https://pixabay.com/sound-effects/film-special-effects-closing-tape-cassette-172756/) |
+| Извлечение и вставка кассеты | SoundReality, Pixabay Content License. Звуки срабатывают при начале соответствующего движения. [Cassette Eject](https://pixabay.com/sound-effects/film-special-effects-cassette-eject-172757/) · [Tape Cassette Insert](https://pixabay.com/sound-effects/film-special-effects-tape-cassette-insert-172758/) |
+| Щелчки ручек радио и акцент плохой концовки | Шесть вариантов нарезаны из `radio_tumblers.mp3` с сохранением разницы в громкости. При повороте ручки соседние щелчки используют разные варианты. Короткий акцент у тарелки взят из `scrimer.mp3`. [Подготовка щелчков](../Tools/RadioBuilder/Audio/prepare_knob_detents.py) |
+| Музыка главного меню | `soundtrack.mp3` и звуковая дорожка `mix.mp4` из командной поставки сведены в стереопетлю на 86,5 с. Переходы занимают 3,2 и 2,6 с. [Подготовка звука](../Tools/RadioBuilder/Audio/prepare_station_music.py) |
+| Музыка плохой концовки | Отрывок звуковой дорожки `trailer.mp4` звучит с начала сцены поворота тарелки под голосами, захватывает экран итога и затихает. Меню и финальная музыка подчиняются ползунку «Музыка». |
+
+Авторство записей из командной поставки сверить по исходникам. Сторонние клипы используем внутри игры по условиям площадки. [Лицензия Pixabay](https://pixabay.com/service/license-summary/) · [Подготовка файлов](../Tools/RadioBuilder/Audio/prepare_station_effects.py)
+
 Допустимость внешнего авторского вклада и синтезированных реплик для конкурсной сборки уточняет Doki. Запасной вариант — запись силами команды. [Чек-лист источников](SUBMISSION_CHECKLIST.md#ассеты-и-12)
 
 ## 1. До 20 ноября — договориться о звучании на двух коротких примерах
@@ -54,6 +69,60 @@
 
 Допустимы подходящие бесплатные звуки с разрешающей лицензией и указанием источника. Не покупать пакеты; «скачал бесплатно» само по себе не подтверждает права. Если можно переиспользовать свой один щелчок — переиспользуй.
 Скрипы в T2 и финале должны напоминать одну и ту же тарелку, а не двух разных монстров.
+
+### Промпты ElevenLabs Sound Effects
+
+Каждая строка — отдельная генерация. Длительность в таблице задаётся в настройках. Loop включить только для отмеченного фона и моторов. У коротких эффектов обрезать тишину по краям после выбора варианта. [Sound Effects](https://elevenlabs.io/app/sound-effects) · [Руководство ElevenLabs](https://elevenlabs.io/docs/eleven-creative/playground/sound-effects)
+
+| Файл / действие | Длительность | Промпт |
+|---|---|---|
+| Фон комнаты | 20 с, Loop | `Quiet interior room tone inside a remote timber radio station at night. Faint warm air and distant building resonance, close, dry and steady. No voices, clocks, music or distinct events. Seamless stereo ambience.` |
+| Ветер за окном | 24 с, Loop | `Cold mountain wind heard through a closed double-glazed window. Uneven low gusts and fine snow brushing the outside glass. Muffled indoors, no rattling hardware, voices or music. Seamless.` |
+| Ветер SOS | 15 с, Loop | `Exposed snowy mountain wind at night, close to a handheld radio microphone. Soft cloth shielding the mic, scattered fine gusts, enough space for intelligible speech. No words or music.` |
+| Гул радиоприёмника | 12 с, Loop | `Quiet powered late-1990s tabletop analogue receiver. Low transformer hum with a trace of cabinet vibration, very steady, close and dry. No hiss, speech, switches or melody.` |
+| Радиошум между каналами | 15 с, Loop | `Empty analogue VHF channel, fine broadband hiss with a few soft granular pops. Flat sustained noise matched across the seam, no tuned station, speech, music or pitched whine.` |
+| Помеха TX и OFF | 16 с, Loop | `Near-silent unsettling VHF interference bed, unstable granular crackle and soft low electric flutter, narrow-band speaker quality. Leave the midrange clear for dialogue. No identifiable words, rhythm or music.` |
+| Срыв несущей при настройке | 0,5 с | `One brief analogue radio tuning transient: a tiny band-limited chirp and a fast spray of hiss as a carrier drops out. Close dry receiver, no words, no mechanical click.` |
+| Помеха резерва | 12 с, Loop | `Single low electrical interference bed on a VHF receiver. A steady 120 Hz hum with faint second harmonic and slight wobble. Leave speech frequencies clear. No rhythm or music.` |
+| Щелчок ручки радио | 0,5 с | `One very short dry stepped detent from a bakelite tuning knob on a heavy vintage radio. Crisp spring tick, tiny lower chassis resonance, under 80 milliseconds. Single isolated event, no sliding sequence, hiss or room tail.` |
+| Кнопка питания радио | 0,5 с | `One old mechanical mains toggle on a heavy radio, firm low clack with a tiny contact snap and short metal spring release. Close dry mono. No electrical arc, voice or music.` |
+| Клавиша деки | 0,5 с | `Single mechanical push on a 1990s cassette deck transport key. Firm plastic-to-metal clack with a short internal latch settling. Close, dry, no tape motor, no second action.` |
+| Крышка кассеты | 0,7 с | `Close-up cassette compartment door closing, brief hinge movement followed by one small plastic latch click. Compact dry foley, no button press or motor.` |
+| Вставка кассеты | 0,9 с | `One cassette slides into a metal tape deck slot, light plastic scraping followed by a soft seated click and a short spring settling. Close dry handling, no playback or lid slam.` |
+| Извлечение кассеты | 0,9 с | `One cassette deck eject action, spring lifts the tape with a small mechanical snap and a short plastic slide out. Close and dry, no hand dropping the tape or motor loop.` |
+| Мотор ленты PLAY | 10 с, Loop | `Steady quiet cassette capstan turning at normal playback speed, thin motor whirr with barely audible belt flutter. Close dry transport sound with no start, stop, voices or rhythm.` |
+| Мотор перемотки | 8 с, Loop | `Steady fast cassette tape spooling, light electric motor and fine flutter around the reel. One stable speed, dry close-up. No button, end click, footsteps or music.` |
+| Шорох и обрыв плёнки | 0,9 с | `Brief analogue cassette dropout. Fine dry tape hiss flutters for a fraction of a second, then cuts off cleanly at a tiny mechanical snap. No song or speech.` |
+| Контрольный низкий тон, референс | 0,55 с | `One clean 440 Hz sine tone lasting 0.55 seconds with a soft short onset and release. Constant pitch and level, no vibrato, room sound or overtones.` |
+| Контрольный средний тон, референс | 0,55 с | `One clean 880 Hz sine tone lasting 0.55 seconds with a soft short onset and release. Constant pitch and level, no vibrato, room sound or overtones.` |
+| Контрольный высокий тон, референс | 0,55 с | `One clean 1760 Hz sine tone lasting 0.55 seconds with a soft short onset and release. Constant pitch and level, no vibrato, room sound or overtones.` |
+| Клик интерфейса | 0,5 с | `One soft, dry early-2000s desktop interface click: a tiny tactile microswitch snap with a very short, lightly pitched electronic tick. Original sound, no recognizable OS jingle, echo or music.` |
+| Питание ЭЛТ | 0,7 с | `One physical power button on a bulky late-1990s CRT computer monitor. Solid plastic click, low metal relay snap immediately after it, close and dry. No startup melody or continuing hum.` |
+| Гул ЭЛТ | 12 с, Loop | `Low steady hum from a working old CRT terminal combined with a quiet fan and a faint warm electrical buzz. No sharp whistle, clicks or alerts. Seamless quiet loop.` |
+| Почта | 0,5 с | `Single short muted electronic mail alert from a cheap late-1990s built-in computer speaker. Two tightly connected dry pulses, gentle low-mid tone, no melody or modern phone sound.` |
+| Ошибка ЭЛТ | 0,5 с | `An old terminal rejects an input: one short rounded low buzzer pulse heard through a small tinny speaker. Dry, understated, no alarm sequence or music.` |
+| Бумага | 1,1 с | `One worn notebook page lifted and set down on a wooden desk. Short fibrous paper rustle, soft fingertips and gentle contact. Dry close-up, no tearing or voices.` |
+| Карандаш и ластик | 1,3 с | `A short close-up graphite pencil stroke on slightly rough paper followed by one short soft rubber eraser rub. Quiet dry foley with clear separation between the actions.` |
+| Выдвижение ящика | 1,3 с | `One shallow old desk drawer pulled open slowly. Dry wood friction along rails followed by a soft stop, with an empty quiet tail. No impacts elsewhere or ambience.` |
+| Коробка и ткань | 1,4 с | `A worn cardboard box is handled on a wooden shelf and a small piece of coarse cloth shifts inside. Close and quiet, no tearing, lid slam or voices.` |
+| Вставание со стула | 1,1 с | `Subtle weight shift and rise from an old wooden chair, one restrained creak with a small work-jacket cloth rustle, close dry foley. No footsteps or crash.` |
+| Кровать | 1,2 с | `A person settles briefly on an old narrow bed. One low mattress spring creak with light dry blanket movement. Quiet and close, no speech, footsteps or wooden crash.` |
+| Стук по стеклу | 1,2 с | `Two distinct gentle knocks by gloved knuckles on a cold pane, heard from inside a quiet cabin. Slightly muffled resonant glass, a short gap between knocks, no breaking.` |
+| Дверь | 1,6 с | `Heavy wooden cabin door moves on its old hinge and settles into its frame. Muffled close indoor sound, brief hinge creak and soft latch, no aggressive slam.` |
+| Сапоги | 2 с | `Two or three measured winter work boot steps on worn cabin floorboards, medium distance, muted weight and slight board creaks. No voices, extra footsteps or echo.` |
+| Машина снаружи | 6 с | `An older utility vehicle heard from inside a mountain cabin through a closed window. Brief muffled idle and a slow departure into snowy distance. No horn, music or squealing tyres.` |
+| Тарелка, запуск | 1,2 с | `A huge old satellite dish drive engages outside: one heavy relay thunk and a low slow gear motor catches. Distant through snow, strained real metal, no roar or music.` |
+| Тарелка, движение | 8 с, Loop | `Slow motor-driven rotation of a heavy weathered satellite dish. Deep sustained gearbox and intermittent restrained metal strain. Steady pace, perspective through a cabin window, seamless movement bed.` |
+| Тарелка, остановка | 1,3 с | `A large old satellite dish gear motor winds down, then its heavy mechanical brake seats with a muted metallic clunk. Distant snowy exterior, no creature or musical sting.` |
+| Гул горы | 9 с | `Low vast rumble from somewhere beyond a remote snowy radio station. Infrasound-like foundation with faint vibrating metal, slowly thickening and then receding. Unclear distance, no beat, speech or sudden impact.` |
+
+### Реплика героя для ElevenLabs
+
+В Voice Design или в режиссуре дубля использовать голос героя проекта. Текст вставить отдельно в Text to Speech.
+
+**Подача:** `Male Russian voice, a tired radio engineer on a night shift. Intimate close-mic, conversational and slightly breathless. First sentence low and disbelieving, short silent beat, then a quieter frightened question. Clear consonants, no shouting, restrained acting. Dry clean voice, no room tone, radio processing or music.`
+
+**Текст:** «Я даже не включал радио. Чей это голос?»
 
 ### Контрольные тоны T0
 

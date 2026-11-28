@@ -30,12 +30,19 @@ bool Tick(){
  auto Screen=CastChecked<UWidgetComponent>(Obj(Monitor,TEXT("Actor_widget")));auto Paper=CastChecked<UWidgetComponent>(Obj(Pad,TEXT("PaperWidget")));auto UI=Screen->GetUserWidgetObject();auto Notes=Paper->GetUserWidgetObject();if(!UI||!Notes)return true;auto Power=CastChecked<UPrimitiveComponent>(Obj(Monitor,TEXT("Toggle")));
  auto Hum=CastChecked<UAudioComponent>(Obj(Monitor,TEXT("ComputerHum")));
  auto MouseClick=CastChecked<UAudioComponent>(Obj(Monitor,TEXT("ComputerMouseClick")));
+ auto Relay=CastChecked<UAudioComponent>(Obj(Monitor,TEXT("ComputerRelay")));
  auto OnGlass=[&](bool On){auto* MID=Screen->GetMaterialInstance();float Value=-1;return MID&&MID->GetBlendMode()==BLEND_Masked&&MID->GetScalarParameterValue(FMaterialParameterInfo(TEXT("CRTOn")),Value)&&FMath::IsNearlyEqual(Value,On?1.f:0.f);};
  auto Photo=[&](const TCHAR* Name){auto Dir=FPaths::ProjectSavedDir()/TEXT("TerminalChecks");IFileManager::Get().MakeDirectory(*Dir,true);FScreenshotRequest::RequestScreenshot(Dir/Name,false,false);};
  auto Tap=[&](const TCHAR* Name){return Button(Pointer,Screen,UI->GetWidgetFromName(Name));};
  if(Stage==0){String(Manager,TEXT("StoragePrefix"),Prefix);String(W->GetGameInstance(),TEXT("StoragePrefix"),Prefix);Run(Manager,TEXT("InitializePreferences"));Run(Manager,TEXT("RefreshSlots"));Expect(Count(InteractionAccess::Control(W),TEXT("Instruments"))==(Manager->FindFunction(TEXT("BindFinale"))?6:5),TEXT("Controller discovers the station instruments through the common interface"));
   Run(Rig,TEXT("ResetRoomTurn"));auto View=CastChecked<USceneComponent>(Obj(Rig,TEXT("ViewCenter")));auto RigBP=CastChecked<UBlueprint>(Rig->GetClass()->ClassGeneratedBy);View->SetRelativeTransform(CastChecked<USceneComponent>(StationBuild::SCS(RigBP,TEXT("ViewCenter"))->ComponentTemplate)->GetRelativeTransform());auto Eye=View->GetComponentLocation();auto Deck=InteractionAccess::Find(W,TEXT("BP_TapeDeckIntegrated_C"));auto Body=CastChecked<USceneComponent>(Obj(Deck,TEXT("Base_dec")));UE_LOG(LogTemp,Display,TEXT("TERMINAL NEUTRAL CAMERA %s"),*Eye.ToString());Expect(FMath::Abs(Eye.X-429.954)<.1&&FMath::Abs(Eye.Y-324.969)<.1&&(Eye-Body->GetComponentLocation()).Size()<105,TEXT("Operator sits closer to the inner corner and deck"));
   Expect(!Flag(Monitor,TEXT("Powered"))&&Screen->IsVisible()&&OnGlass(false)&&Screen->GetCollisionEnabled()==ECollisionEnabled::NoCollision,TEXT("The single screen starts dark and rejects input while powered off"));
+  auto* Operator = CastChecked<UStaticMeshComponent>(Obj(Rig, TEXT("SeatedOperator")));
+  const auto& Slots = Operator->GetStaticMesh()->GetStaticMaterials();
+  Expect(Slots.Num()==2 && Slots[0].MaterialSlotName==TEXT("Trousers") && Slots[1].MaterialSlotName==TEXT("Boots"),
+   TEXT("The visible operator mesh contains trousers and boots only"));
+  Expect(MouseClick->Sound && MouseClick->Sound->GetFName()==TEXT("SW_ScreenClick") &&
+   Relay->Sound && Relay->Sound->GetFName()==TEXT("SW_ComputerButton"), TEXT("Screen and power use separate sounds"));
   auto* OldBacking=CastChecked<UStaticMeshComponent>(Obj(Monitor,TEXT("ScreenBlack")));
   Expect(!OldBacking->GetStaticMesh()&&!OldBacking->IsVisible()&&Screen->GetReceiveHardwareInput()&&Paper->GetReceiveHardwareInput(),TEXT("No backing plane crosses the screen and both interfaces keep hardware mouse input"));
   Pointer=NewObject<UWidgetInteractionComponent>(Monitor);Pointer->InteractionSource=EWidgetInteractionSource::Custom;Pointer->VirtualUserIndex=7;Pointer->PointerIndex=1;Pointer->RegisterComponentWithWorld(W);
@@ -43,7 +50,20 @@ bool Tick(){
  }
  if(Stage==1&&Now>At+.65){if(!Flag(Monitor,TEXT("ControlsEnabled"))&&Now<At+1.6)return true;Expect(Flag(Monitor,TEXT("ControlsEnabled"))&&InteractionAccess::Control(W)->bShowMouseCursor,TEXT("Monitor controls unlock after camera blend"));FHitResult H;auto From=UGameplayStatics::GetPlayerCameraManager(W,0)->GetCameraLocation();W->LineTraceSingleByChannel(H,From,Power->GetComponentLocation()+(Power->GetComponentLocation()-From).GetSafeNormal()*2,ECC_Visibility);Expect(H.GetComponent()==Power,TEXT("Visible power button has a matching physical hitbox"));Power->OnClicked.Broadcast(Power,EKeys::LeftMouseButton);Expect(Flag(Monitor,TEXT("Powered"))&&Screen->IsVisible()&&OnGlass(true)&&Screen->GetCollisionEnabled()!=ECollisionEnabled::NoCollision,TEXT("Power press lights up the same screen and enables its interactive surface"));At=Now;Stage=2;return true;}
  if(Stage==2&&Now>At+.35){Expect(Hum->IsPlaying()&&Hum->bAllowSpatialization,TEXT("Powered terminal starts its spatial loop"));const auto Scale=Screen->GetComponentScale();const auto Draw=Screen->GetDrawSize();Expect(FMath::IsNearlyEqual(Draw.X*Scale.Y,30.74,.15)&&FMath::IsNearlyEqual(Draw.Y*Scale.Z,22.97,.15),TEXT("Widget fills the measured width and height of the CRT opening"));
+  Expect(W->GetGameViewport()->ShouldAlwaysLockMouse(), TEXT("The focused monitor locks the visible cursor to the game window"));
+  auto* Room = CastChecked<UAudioComponent>(Obj(Rig, TEXT("StationRoomTone")));
+  auto* Wind = CastChecked<UAudioComponent>(Obj(Rig, TEXT("StationWindowWind")));
+  Expect(Room->IsPlaying() && Wind->IsPlaying() && !Room->bAllowSpatialization && Wind->bAllowSpatialization,
+   TEXT("Room tone and spatial window wind are active in the station"));
   Expect(Draw==FVector2D(1440,1080),TEXT("The physical CRT uses the higher-resolution render target"));
+  for (const auto* Name : {TEXT("MailCaption"), TEXT("DocumentBody"), TEXT("JournalBody"), TEXT("StoryArchiveDetail")})
+  {
+   const auto* Caption = CastChecked<UTextBlock>(UI->GetWidgetFromName(Name));
+   const auto* Typeface = Caption->Font.GetCompositeFont();
+   const auto* Face = Typeface && !Typeface->DefaultTypeface.Fonts.IsEmpty()
+    ? Typeface->DefaultTypeface.Fonts[0].Font.GetFontFaceAsset() : nullptr;
+   Expect(Face && Face->GetFName() == TEXT("FF_MinecraftRus"), *FString::Printf(TEXT("%s uses the imported Russian pixel font"), Name));
+  }
   for(const auto& Glyph:{TPair<const TCHAR*,int32>(TEXT("Mail"),70),{TEXT("Journal"),82},{TEXT("Records"),74}}){
    const FString Name(Glyph.Key);
    auto* Canvas=CastChecked<UCanvasPanel>(UI->GetWidgetFromName(*(Name+TEXT("IconCanvas"))));
@@ -71,17 +91,20 @@ bool Tick(){
   if(List->GetChildrenCount())
   {
    auto* Row=CastChecked<UUserWidget>(List->GetChildAt(0));
-   const bool CheckUnread = Monitor->FindFunction(TEXT("HasReadShutdownOrder")) != nullptr;
-   if (CheckUnread)
-    Expect(CastChecked<UTextBlock>(Row->GetWidgetFromName(TEXT("EntryTitle")))->GetText().ToString().StartsWith(TEXT("* ")),
-     TEXT("An unread mail row carries the indicator"));
+   auto* OriginalRow = Row;
+   const auto TitleBefore = CastChecked<UTextBlock>(Row->GetWidgetFromName(TEXT("EntryTitle")))->GetText();
+   auto* Dot = Row->GetWidgetFromName(TEXT("UnreadDot"));
+   Expect(Dot && Dot->GetVisibility() == ESlateVisibility::HitTestInvisible &&
+    !TitleBefore.ToString().StartsWith(TEXT("* ")), TEXT("Unread mail has a separate noninteractive marker"));
    Expect(Button(Pointer,Screen,Row->GetWidgetFromName(TEXT("SelectEntry"))),TEXT("Mouse ray reaches a generated inbox entry"));
-   if (CheckUnread)
-   {
-    Row = CastChecked<UUserWidget>(List->GetChildAt(0));
-    Expect(!CastChecked<UTextBlock>(Row->GetWidgetFromName(TEXT("EntryTitle")))->GetText().ToString().StartsWith(TEXT("* ")),
-     TEXT("Opening a message removes its unread indicator"));
-   }
+   Row = CastChecked<UUserWidget>(List->GetChildAt(0));
+   Expect(Row == OriginalRow, TEXT("Opening a message keeps the existing inbox row mounted"));
+   Dot = Row->GetWidgetFromName(TEXT("UnreadDot"));
+   Expect(Dot && !Dot->IsVisible() && CastChecked<UTextBlock>(Row->GetWidgetFromName(TEXT("EntryTitle")))->GetText().EqualTo(TitleBefore),
+    TEXT("Reading a message only hides the marker and preserves the title"));
+   Run(Monitor, TEXT("CloseWindow"));
+   Run(Monitor, TEXT("OpenMail"));
+   Expect(List->GetChildAt(0) == OriginalRow, TEXT("Reopening mail keeps the same inbox rows"));
   }
   auto* Body=CastChecked<UTextBlock>(UI->GetWidgetFromName(TEXT("DocumentBody")));
   Expect(!Body->GetText().IsEmpty()&&Count(Monitor,TEXT("ReadMessages"))==1,TEXT("Selecting mail shows its real text and marks it read"));
@@ -97,7 +120,35 @@ bool Tick(){
  if(Stage==5&&Now>At+.2){Photo(TEXT("computer-journal.png"));At=Now;Stage=51;return true;}
  if(Stage==51&&Now>At+.2){Tap(TEXT("JournalClose"));At=Now;Stage=6;return true;}
  if(Stage==6&&Now>At+.2){Tap(TEXT("RecordsCaption"));Expect(ReceiverVerify::Int(Monitor,TEXT("CurrentPage"))==3,TEXT("Clicking the records label opens its archive state"));At=Now;Stage=7;return true;}
- if(Stage==7&&Now>At+.2){Power->OnClicked.Broadcast(Power,EKeys::LeftMouseButton);Expect(!Flag(Monitor,TEXT("Powered"))&&Screen->IsVisible()&&OnGlass(false)&&Screen->GetCollisionEnabled()==ECollisionEnabled::NoCollision,TEXT("Power off darkens the same glass and disables the screen hitbox"));At=Now;Stage=71;return true;}
+ if (Stage == 7 && Now > At + .2)
+ {
+  auto* Speaker = CastChecked<UAudioComponent>(Obj(Monitor, TEXT("ArchiveSpeaker")));
+  auto* Wave = LoadObject<USoundWave>(nullptr, TEXT("/Game/Story/Audio/SW_StationBrief"));
+  check(Wave);
+  auto* Play = Manager->FindFunction(TEXT("PlayComputerArchive"));
+  check(Play);
+  FStructOnScope Args(Play);
+  auto* Data = Args.GetStructMemory();
+  FindFProperty<FObjectPropertyBase>(Play, TEXT("Clip"))->SetObjectPropertyValue_InContainer(Data, Wave);
+  FindFProperty<FBoolProperty>(Play, TEXT("Repeat"))->SetPropertyValue_InContainer(Data, true);
+  FindFProperty<FDoubleProperty>(Play, TEXT("Duration"))->SetPropertyValue_InContainer(Data, Wave->Duration);
+  Manager->ProcessEvent(Play, Data);
+  Expect(Speaker->IsPlaying() && Flag(Manager, TEXT("StoryPCReplay")), TEXT("The powered monitor plays an archive repeat through its own speaker"));
+  const int Source = ReceiverVerify::Int(Manager, TEXT("StorySource"));
+  ReceiverVerify::Integer(Manager, TEXT("StorySource"), 1);
+  Bool(Manager, TEXT("StoryRecording"), true);
+  Power->OnClicked.Broadcast(Power, EKeys::LeftMouseButton);
+  Expect(!Flag(Monitor,TEXT("Powered"))&&Screen->IsVisible()&&OnGlass(false)&&Screen->GetCollisionEnabled()==ECollisionEnabled::NoCollision,TEXT("Power off darkens the same glass and disables the screen hitbox"));
+  Expect(Relay->IsPlaying(), TEXT("Power off plays the physical button sound"));
+  Expect(!Speaker->IsPlaying() && !Flag(Manager, TEXT("StoryPCReplay")) && !Flag(Manager, TEXT("StoryRecording")),
+   TEXT("Power off stops the speaker and cancels an incomplete capture of that repeat"));
+  ReceiverVerify::Integer(Manager, TEXT("StorySource"), Source);
+  Manager->ProcessEvent(Play, Data);
+  Expect(!Speaker->IsPlaying() && !Flag(Manager, TEXT("StoryPCReplay")), TEXT("Archive playback cannot restart without monitor power"));
+  At = Now;
+  Stage = 71;
+  return true;
+ }
  if(Stage==71&&Now>At+.2){Expect(!Hum->IsPlaying(),TEXT("Turning the terminal off stops its ambient loop"));Photo(TEXT("computer-off.png"));At=Now;Stage=72;return true;}
  if(Stage==72&&Now>At+.2){Power->OnClicked.Broadcast(Power,EKeys::LeftMouseButton);Expect(InteractionAccess::FocusActor(W,Pad),TEXT("Notebook uses the same normal focus route"));At=Now;Stage=8;return true;}
  if(Stage==8&&Now>At+.65){Expect(Flag(Pad,TEXT("ControlsEnabled"))&&!Flag(Monitor,TEXT("ControlsEnabled")),TEXT("Only the focused instrument accepts interaction"));int Page=ReceiverVerify::Int(Monitor,TEXT("CurrentPage"));Run(Monitor,TEXT("OpenMail"));Expect(ReceiverVerify::Int(Monitor,TEXT("CurrentPage"))==Page,TEXT("Unfocused monitor rejects UI commands"));
@@ -134,7 +185,32 @@ bool Tick(){
   auto Restore=Pad->FindFunction(TEXT("RestoreNotes"));FStructOnScope Params(Restore);auto Array=FindFProperty<FArrayProperty>(Restore,TEXT("SegmentsToRestore"));FScriptArrayHelper Input(Array,Array->ContainerPtrToValuePtr<void>(Params.GetStructMemory()));Input.Resize(5000);Pad->ProcessEvent(Restore,Params.GetStructMemory());Expect(Count(Notes,TEXT("Segments"))==4096,TEXT("Oversized loaded drawing is bounded to 4096 segments"));Run(Notes,TEXT("ClearDrawing"));
   Move(Pointer,Paper,FVector2D(250,180));Pointer->PressPointerKey(EKeys::RightMouseButton);Pointer->ReleasePointerKey(EKeys::RightMouseButton);At=Now;Stage=12;return true;}
  if(Stage==12&&Now>At+.65){Expect(ReceiverVerify::Int(Rig,TEXT("CameraMode"))==0&&!InteractionAccess::Control(W)->bShowMouseCursor&&!Flag(Pad,TEXT("ControlsEnabled")),TEXT("RMB in notebook returns to overview and releases input"));
-  Run(Manager,TEXT("OpenPause"));auto BP=LoadObject<UBlueprint>(nullptr,TEXT("/Game/UI/SG_StationCheckpoint"));auto Old=UGameplayStatics::CreateSaveGameObject(TSubclassOf<USaveGame>(BP->GeneratedClass.Get()));ReceiverVerify::Integer(Old,TEXT("Version"),1);Number(Old,TEXT("Frequency"),153450);Number(Old,TEXT("Filter"),.63);Number(Old,TEXT("Volume"),.7);auto Prop=FindFProperty<FObjectProperty>(Manager->GetClass(),TEXT("Data"));Prop->SetObjectPropertyValue_InContainer(Manager,Old);Run(Manager,TEXT("ApplyCheckpoint"));Expect(!Flag(Monitor,TEXT("Powered"))&&Count(Notes,TEXT("Segments"))==0,TEXT("Legacy slot without new fields loads with safe default desk state"));Finish();return true;}
+  Run(Manager,TEXT("OpenPause"));auto BP=LoadObject<UBlueprint>(nullptr,TEXT("/Game/UI/SG_StationCheckpoint"));auto Old=UGameplayStatics::CreateSaveGameObject(TSubclassOf<USaveGame>(BP->GeneratedClass.Get()));ReceiverVerify::Integer(Old,TEXT("Version"),1);Number(Old,TEXT("Frequency"),153450);Number(Old,TEXT("Filter"),.63);Number(Old,TEXT("Volume"),.7);auto Prop=FindFProperty<FObjectProperty>(Manager->GetClass(),TEXT("Data"));Prop->SetObjectPropertyValue_InContainer(Manager,Old);Run(Manager,TEXT("ApplyCheckpoint"));Expect(!Flag(Monitor,TEXT("Powered"))&&Count(Notes,TEXT("Segments"))==0,TEXT("Legacy slot without new fields loads with safe default desk state"));
+  Run(Manager, TEXT("ResumeGame"));
+  auto* Deck = InteractionAccess::Find(W, TEXT("BP_TapeDeckIntegrated_C"));
+  auto* Audio = CastChecked<UAudioComponent>(Obj(Deck, TEXT("TransportKeyAudio")));
+  Expect(!Audio->IsPlaying() && Audio->bAllowSpatialization, TEXT("Restoring the deck is silent and the key sound is spatial"));
+  Expect(InteractionAccess::FocusActor(W, Deck), TEXT("The deck can be focused after the old slot restores"));
+  At = Now;
+  Stage = 13;
+  return true;
+ }
+ if (Stage == 13 && Now > At + .65)
+ {
+  auto* Deck = InteractionAccess::Find(W, TEXT("BP_TapeDeckIntegrated_C"));
+  auto* Audio = CastChecked<UAudioComponent>(Obj(Deck, TEXT("TransportKeyAudio")));
+  for (int Key = 1; Key <= 5; ++Key)
+  {
+   Audio->Stop();
+   const auto Name = FString::Printf(TEXT("button_%d"), Key);
+   auto* Button = CastChecked<UPrimitiveComponent>(Obj(Deck, *Name));
+   Button->OnClicked.Broadcast(Button, EKeys::LeftMouseButton);
+   Expect(Audio->IsPlaying() && Audio->Sound && Audio->Sound->GetFName() == TEXT("SW_DeckKey"),
+    *FString::Printf(TEXT("Physical deck key %d plays its mechanical click"), Key));
+  }
+  Finish();
+  return true;
+ }
  return true;
 }
 }
