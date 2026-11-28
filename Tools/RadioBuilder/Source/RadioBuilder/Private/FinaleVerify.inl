@@ -47,6 +47,12 @@ bool Tick()
  auto* HUD = CastChecked<UUserWidget>(Obj(Manager, TEXT("View")));
  if (Stage == 16)
  {
+  if (Flag(Manager, TEXT("InGame")) && Now > At + 5.)
+  {
+   Expect(false, TEXT("One click on the ending button returns to the main menu"));
+   Finish();
+   return true;
+  }
   if (Flag(Manager, TEXT("InGame")) || Now < At + 1.2) return true;
   Expect(!HUD->GetWidgetFromName(TEXT("MainContinue"))->GetIsEnabled(), TEXT("Completed run returns to main with Continue disabled"));
   Finish();
@@ -387,7 +393,14 @@ bool Tick()
   Next(13);
   return true;
  case 13:
-  if (Now < At + .40) return true;
+  if (Now < At + 20.) return true;
+  if (Manager->GetClass()->FindPropertyByName(TEXT("FinaleReadingMusic")))
+  {
+   auto* Music = CastChecked<UAudioComponent>(Obj(Manager, TEXT("FinaleReadingMusic")));
+   Expect(Music->IsPlaying() && CastChecked<USoundWave>(Music->Sound)->bLooping,
+    TEXT("Music remains audible on the story ending screen after a complete loop"));
+   Bool(Manager, TEXT("LastSaveSucceeded"), false);
+  }
   Expect(Click(TEXT("FinaleToMenu")), TEXT("The ending screen offers a mouse path back to the main menu"));
   Next(16);
   return true;

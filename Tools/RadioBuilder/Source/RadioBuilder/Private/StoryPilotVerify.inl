@@ -122,6 +122,7 @@ bool Tick()
  const bool ShapedStand = Bed->FindFunction(TEXT("UpdateStandingPose")) != nullptr;
  const bool RestCameraOnly = FParse::Param(FCommandLine::Get(), TEXT("StoryRestCameraOnly"));
  const bool NightQueueOnly = FParse::Param(FCommandLine::Get(), TEXT("StoryNightQueueOnly"));
+ const bool T1GateOnly = FParse::Param(FCommandLine::Get(), TEXT("StoryT1GateOnly"));
  const bool ReportOnly = FParse::Param(FCommandLine::Get(), TEXT("StoryReportOnly"));
  const bool AutoSOS = Manager->FindFunction(TEXT("WatchSOSArchive")) != nullptr;
  const bool T1GeometryOnly = FParse::Param(FCommandLine::Get(), TEXT("StoryT1GeometryOnly"));
@@ -174,6 +175,23 @@ bool Tick()
  {
   String(Manager, TEXT("StoragePrefix"), Prefix);
   String(World->GetGameInstance(), TEXT("StoragePrefix"), Prefix);
+  if (T1GateOnly)
+  {
+   Bool(Manager, TEXT("StoryIntroActive"), false);
+   ReceiverVerify::Integer(Manager, TEXT("CurrentShift"), 1);
+   Run(Manager, TEXT("WakeStory"));
+   Bool(Monitor, TEXT("Powered"), true);
+   Run(Monitor, TEXT("ApplyPowerState"));
+   Bool(Manager, TEXT("StoryT1Captured"), true);
+   Run(Manager, TEXT("ReleaseT1Orders"));
+   Expect(!Story(TEXT("T1OrdersDelivered")), TEXT("The base follow-up waits for T1 listening after the first rest"));
+   struct {FString Code;} Report{TEXT("27")};
+   Monitor->ProcessEvent(Monitor->FindFunctionChecked(TEXT("InitializeReport")), &Report);
+   Expect(!Story(TEXT("StorySOSPending")), TEXT("A brief report cannot skip unheard T1"));
+   struct {int32 Action;} Play{9};
+   Manager->ProcessEvent(Manager->FindFunctionChecked(TEXT("StoryArchiveAction")), &Play);
+   Stage=160; At=Now; return true;
+  }
   if (NightQueueOnly)
   {
    ReceiverVerify::Integer(Manager, TEXT("CurrentShift"), 1);
@@ -1087,6 +1105,27 @@ bool Tick()
    const bool Arrived = !Story(TEXT("StoryIntroActive")) && Story(TEXT("StoryOrdersIssued")) && Player->bEnableClickEvents;
    if (!Arrived && Now < At + 2.0) return true;
    Expect(Arrived, TEXT("The prologue button restores room controls and issues the first email"));
+  }
+  Finish();
+  return true;
+ case 160:
+  if (Now < At + 2.) return true;
+  Run(Manager, TEXT("StopComputerArchive"));
+  Stage=161; At=Now; return true;
+ case 161:
+  if (Now < At + .5) return true;
+  Expect(!Story(TEXT("StoryT1ThoughtHeard")) && !Story(TEXT("T1OrdersDelivered")), TEXT("Stopping T1 early leaves the next base task locked"));
+  {
+   struct {int32 Action;} Play{9};
+   Manager->ProcessEvent(Manager->FindFunctionChecked(TEXT("StoryArchiveAction")), &Play);
+  }
+  Stage=162; At=Now; return true;
+ case 162:
+  if (!Story(TEXT("T1OrdersDelivered")) && Now < At + 37.) return true;
+  Expect(Story(TEXT("StoryT1ThoughtHeard")) && Story(TEXT("T1OrdersDelivered")), TEXT("Full T1 playback releases the next base task"));
+  {
+   auto* Saved = UGameplayStatics::LoadGameFromSlot(Prefix + TEXT("_Auto"), 0);
+   Expect(Saved && Flag(Saved, TEXT("StoryT1ThoughtHeard")), TEXT("The listened-T1 prerequisite is stored in the checkpoint"));
   }
   Finish();
   return true;

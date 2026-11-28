@@ -1,7 +1,7 @@
 namespace StationLiveRevision {
 using namespace StoryPilot;
 
-constexpr auto T0Instructions = TEXT("T0 лежит в лотке у деки. Приблизьтесь к деке и нажмите на кассету, чтобы вставить её. На ПК откройте «Записи», выберите «Кассета» и нажмите «Запись». Вернитесь к деке и нажмите PLAY. Когда лента закончится, файл T0 появится в архиве.");
+constexpr auto T0Instructions = TEXT("Контрольная кассета T0 лежит у деки. Перед отдыхом оставьте её цифровую копию в архиве станции.");
 
 void EditText(UEdGraph* G, const TCHAR* Old, const TCHAR* New)
 {
