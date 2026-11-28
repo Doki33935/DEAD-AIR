@@ -9,7 +9,7 @@ constexpr const TCHAR* Assets[] = {
  TEXT("/Game/Interaction/BP_OperatorController"),
  TEXT("/Game/My_content/BPS/Monitor/BP_Monitor"),
  TEXT("/Game/My_content/BPS/Monitor/WBP_Screen"),
- TEXT("/Game/RadioExample/BP_RadioExample"),
+ TEXT("/Game/StationIntegration/BP_RadioIntegrated"),
  TEXT("/Game/StationIntegration/BP_TapeDeckIntegrated"),
  TEXT("/Game/UI/BP_MenuGameInstance"),
  TEXT("/Game/UI/BP_MenuManager"),

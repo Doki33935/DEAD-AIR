@@ -255,6 +255,8 @@ bool Tick()
   {
    Expect(Tap(TEXT("CreateSendReport")) && CastChecked<UWidgetSwitcher>(UI->GetWidgetFromName(TEXT("JournalManager")))->GetActiveWidgetIndex() == 1,
     TEXT("An incomplete report stays open for correction"));
+   Expect(Tap(TEXT("Option")) && Tap(TEXT("CreateSendReport")) && !Story(TEXT("isShiftComplete")),
+    TEXT("Wrong control code 17 leaves the task incomplete and allows a corrected report"));
   }
   Expect(Tap(TEXT("Option_1")) && Tap(TEXT("CreateSendReport")) && Story(TEXT("isShiftComplete")), TEXT("Control report 27 yields base confirmation"));
   {

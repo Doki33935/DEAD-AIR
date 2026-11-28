@@ -10,9 +10,7 @@ struct FStoryAssets
 {
  static UBlueprint* Receiver()
  {
-  auto* Integrated = LoadObject<UBlueprint>(nullptr, TEXT("/Game/StationIntegration/BP_RadioIntegrated"));
-  if (Integrated && Integrated->ParentClass == AActor::StaticClass()) return Integrated;
-  return LoadObject<UBlueprint>(nullptr, TEXT("/Game/RadioExample/BP_RadioExample"));
+  return LoadObject<UBlueprint>(nullptr, TEXT("/Game/StationIntegration/BP_RadioIntegrated"));
  }
  UBlueprint* Manager = LoadObject<UBlueprint>(nullptr, TEXT("/Game/UI/BP_MenuManager"));
  UBlueprint* Monitor = LoadObject<UBlueprint>(nullptr, TEXT("/Game/My_content/BPS/Monitor/BP_Monitor"));

@@ -167,7 +167,6 @@ void TextReturn(UWidgetBlueprint* B,FName Name,TFunction<UEdGraphPin*(UEdGraph*)
 #include "CassetteMotionVerify.inl"
 #include "RoomBridge.inl"
 #include "RoomPolish.inl"
-#include "ProjectMaintenance.inl"
 #include "ModelPreparation.inl"
 #include "InteractionRefactor.inl"
 #include "InteractionVerify.inl"
@@ -468,6 +467,7 @@ void Apply()
 #include "StationDelivery.inl"
 #include "StationRelease.inl"
 #include "StationFinalPass.inl"
+#include "ProjectReview.inl"
 class FRadioBuilderModule : public IModuleInterface {
 public:
  void StartupModule() override {
@@ -524,8 +524,8 @@ public:
   if(Param(TEXT("StationDelivery")))Once([](){StationDelivery::Apply();});
   if(Param(TEXT("StationRelease")))Once([](){StationRelease::Apply();});
   if(Param(TEXT("StationFinalPass")))Once([](){StationFinalPass::Apply();});
-  if(Param(TEXT("StationMergeRadio")))Once([](){StationFinalPass::MergeRadio();});
   if(Param(TEXT("StationFinalPolish")))Once([](){StationFinalPass::Polish();});
+  if(Param(TEXT("ProjectReview")))Once([](){ProjectReview::Audit();});
   if(Param(TEXT("StationInteractionProfile")))FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([](float){return InstrumentRuntimePolish::Profile();}),0.f);
   if(Param(TEXT("StoryReceptionData")))Once([](){StoryPilot::UpdateBriefFrequency();});
   if(Param(TEXT("StoryPilotVerify")))Check([](){return StoryPilotVerify::Tick();});
@@ -543,12 +543,9 @@ public:
   if(Param(TEXT("TerminalUpgrade")))Once([](){TerminalPersistence::Upgrade();});
   if(Param(TEXT("TerminalAuthoring")))Once([](){TerminalIntegration::Build();});
   if(Param(TEXT("ProductionProfile")))Check([](){return ProductionReview::Profile();});
-  if(Param(TEXT("ProductionReview")))Once([](){ProductionReview::Audit();});
   if(Param(TEXT("FurnitureWidenTop")))Once([](){FurnitureFit::WidenTop();});
   if(Param(TEXT("FurnitureSeatAudit")))Check([](){return FurnitureFit::SeatAudit();});
   if(Param(TEXT("FurnitureGeometryAudit")))Once([](){FurnitureFit::Audit();});
-  if(Param(TEXT("ProjectAudit")))Once([](){ProjectMaintenance::Audit();});
-  if(Param(TEXT("TidyInteractionGraphs")))Once([](){ProjectMaintenance::Tidy();});
   if(Param(TEXT("RoomRecoverTextures")))Once([](){RoomBridge::RecoverTextures();});
   if(Param(TEXT("RoomRecoverMeshes")))Once([](){RoomBridge::RecoverMeshes();});
   if(Param(TEXT("RoomPayloadProbe")))Once([](){RoomBridge::Probe();});

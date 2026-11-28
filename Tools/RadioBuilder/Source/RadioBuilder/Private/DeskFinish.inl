@@ -2,7 +2,7 @@
 namespace DeskFinish {
 using namespace TerminalIntegration;
 void Build(){
- auto Radio=LoadObject<UBlueprint>(nullptr,TEXT("/Game/RadioExample/BP_RadioExample"));check(Radio);
+ auto Radio=LoadObject<UBlueprint>(nullptr,TEXT("/Game/StationIntegration/BP_RadioIntegrated"));check(Radio);
  int Fixed=0;for(auto G:Radio->UbergraphPages)for(auto N:G->Nodes)if(auto C=Cast<UK2Node_CallFunction>(N))if(C->GetFunctionName()==TEXT("ProjectWorldLocationToScreen")){Def(C,TEXT("bPlayerViewportRelative"),TEXT("false"));Fixed++;}
  check(Fixed==3);Compile(Radio);Save(Radio);
  auto Menu=LoadObject<UWidgetBlueprint>(nullptr,TEXT("/Game/UI/WBP_StationMenu"));check(Menu);
