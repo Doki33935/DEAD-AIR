@@ -1,0 +1,96 @@
+{
+  "date": "2026-11-28",
+  "engine": "5.0.3",
+  "mode": "Editor PIE D3D11",
+  "checks": 289,
+  "failures": 0,
+  "suites": [
+    {
+      "suite": "Report",
+      "checks": 14,
+      "failures": 0
+    },
+    {
+      "suite": "Receiver",
+      "checks": 39,
+      "failures": 0
+    },
+    {
+      "suite": "Menu",
+      "checks": 94,
+      "failures": 0
+    },
+    {
+      "suite": "Night",
+      "checks": 4,
+      "failures": 0
+    },
+    {
+      "suite": "Terminal",
+      "checks": 68,
+      "failures": 0
+    },
+    {
+      "suite": "Finale",
+      "checks": 34,
+      "failures": 0
+    },
+    {
+      "suite": "Bad",
+      "checks": 36,
+      "failures": 0
+    }
+  ],
+  "error_cases": [
+    "Empty report stays editable",
+    "Control code 17 rejected, subsequent 27 accepted",
+    "Unknown save version rejected without changing session",
+    "Out-of-range save parameters rejected",
+    "Unknown document ID preserves open document"
+  ],
+  "retry": {
+    "suite": "Menu",
+    "initial_failure": "UE DerivedDataCache assertion Data.Num()",
+    "isolated_retry": "94 checks, 0 failures"
+  },
+  "limits": [
+    "Standalone Windows executable and external playtest pending"
+  ],
+  "blueprints_compiled": 21,
+  "graphs_audited": 305,
+  "editor_tool_build": "UnrealEditor Win64 Development, successful",
+  "corrections": {
+    "engine": "5.0.3",
+    "checks": 171,
+    "failures": 0,
+    "suites": [
+      {
+        "suite": "T1",
+        "checks": 5,
+        "failures": 0
+      },
+      {
+        "suite": "Menu",
+        "checks": 94,
+        "failures": 0
+      },
+      {
+        "suite": "Finale",
+        "checks": 35,
+        "failures": 0
+      },
+      {
+        "suite": "Bad",
+        "checks": 37,
+        "failures": 0
+      }
+    ],
+    "menu_retry": "Initial fullscreen-to-windowed click assertion failed. Separate repeat passed 94 checks.",
+    "clean_archive_files": 336,
+    "clean_archive_bytes": 774183009,
+    "archive_matches_main_project": true,
+    "clean_launch": [
+      "MainMenuMap and StationIntegrationMap loaded from extracted archive in game mode without RadioBuilder"
+    ]
+  }
+}

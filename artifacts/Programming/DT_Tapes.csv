@@ -1,0 +1,5 @@
+---,Title,Clip,Duration,ReadOnly,ReverseClip
+TEST_LINK,"NSLOCTEXT("""", ""34DED7D44074535E99DB139A469838A1"", ""T0 — Контрольная запись"")","SoundWave'/Game/Story/Audio/SW_ControlTape.SW_ControlTape'","10.450000","True","SoundWave'/Game/Story/Audio/SW_ControlTapeReverse.SW_ControlTapeReverse'"
+StoryT1,"NSLOCTEXT("""", ""A5F191CF4FD6AE075671B5916C67B0EF"", ""T1 — Не мой голос"")","SoundWave'/Game/Story/Audio/SW_TapeT1Reverse.SW_TapeT1Reverse'","31.851458","True","SoundWave'/Game/Story/Audio/SW_TapeT1Forward.SW_TapeT1Forward'"
+StoryTX,"NSLOCTEXT("""", ""8DB7D0254F3925465BE24EB9C28F9529"", ""TX — Ночная запись"")","SoundWave'/Game/Story/Audio/SW_NightTX.SW_NightTX'","12.167562","True","SoundWave'/Game/Story/Audio/SW_NightTXReverse.SW_NightTXReverse'"
+StoryT2,"NSLOCTEXT("""", ""8AEC34D24195BAB7E84AB8801E8E4172"", ""T2. Не разбирайся один"")","SoundWave'/Game/Story/Audio/SW_TapeT2.SW_TapeT2'","63.050083","True","None"
