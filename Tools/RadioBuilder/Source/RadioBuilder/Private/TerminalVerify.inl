@@ -182,7 +182,11 @@ bool Tick(){
   Pointer->PressPointerKey(EKeys::LeftMouseButton);Pointer->ReleasePointerKey(EKeys::LeftMouseButton);
   const auto Cuts=NotebookMarks(Notes);
   Expect(Cuts.Num()==3&&Cuts[0].A.Equals({240,265},.1)&&Cuts[0].B.Equals({478,265},1.2)&&Cuts[1].A.Equals({522,265},1.2)&&Cuts[1].B.Equals({765,265},.1)&&Cuts[2].A.Equals({240,385},.1)&&Cuts[2].B.Equals({765,385},.1),TEXT("Tip splits a legacy long segment at the 22-pixel circle and keeps the other line"));
-  Move(Pointer,Paper,FVector2D(440,385));Pointer->PressPointerKey(EKeys::LeftMouseButton);Move(Pointer,Paper,FVector2D(660,385));Pointer->ReleasePointerKey(EKeys::LeftMouseButton);
+  Move(Pointer,Paper,FVector2D(440,385));Pointer->PressPointerKey(EKeys::LeftMouseButton);Move(Pointer,Paper,FVector2D(660,385));
+  auto* Rub=Cast<UAudioComponent>(Obj(Notes,TEXT("PencilAudio")));
+  Expect(Rub&&Rub->IsPlaying()&&Rub->Sound&&Rub->Sound->GetFName()==TEXT("SW_EraserRub"),TEXT("Dragging the eraser plays its own rubbing loop"));
+  Pointer->ReleasePointerKey(EKeys::LeftMouseButton);
+  Expect(!Obj(Notes,TEXT("PencilAudio")),TEXT("Releasing the eraser cuts its rubbing loop"));
   const auto Sweep=NotebookMarks(Notes);
   Expect(Sweep.Num()==4&&Sweep[2].B.Equals({418,385},1.2)&&Sweep[3].A.Equals({682,385},1.2),TEXT("One fast mouse move erases a continuous stripe"));
   Move(Pointer,Paper,FVector2D(533,341));At=Now;Stage=111;return true;}

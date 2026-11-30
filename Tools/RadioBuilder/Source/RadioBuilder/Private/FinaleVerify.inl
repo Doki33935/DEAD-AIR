@@ -345,6 +345,13 @@ bool Tick()
   if (Now < At + 2.2) return true;
   Expect(Story(TEXT("FinaleRunning")) && !Control->bEnableClickEvents, TEXT("Returning from the radio starts the cinematic once and locks interaction"));
   Expect(Inspector->IsVisible() == Good, TEXT("Only the good ending shows the supplied inspector silhouette"));
+  {
+   auto* Beam = Cast<ULightComponent>(Obj(Scene, TEXT("TorchBeam")));
+   auto* Lens = Cast<USceneComponent>(Obj(Scene, TEXT("TorchLens")));
+   Expect(Beam && Lens && Beam->IsVisible() == Good && Beam->Intensity > 0 &&
+    Beam->GetComponentLocation().Equals(Lens->GetComponentLocation(), .01),
+    TEXT("The inspector's light originates at the lens and is visible only on the good route"));
+  }
   if (Manager->GetClass()->FindPropertyByName(TEXT("EndingMusic")))
   {
    auto* Score = CastChecked<UAudioComponent>(Obj(Manager, TEXT("EndingMusic")));

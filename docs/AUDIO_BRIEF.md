@@ -149,7 +149,21 @@ T0 — учебная кассета. До первого отдыха игро�
 
 ## Стуки T1
 
-Сгенерировать один короткий дубль для вставки в паузу между репликами. Нужны два раздельных удара с интервалом около 0,3 с. Экспортировать отдельным WAV. В нормальной версии T1 удары слышны как со стороны окна. Реверсируется вся кассета, поэтому нужны только прямые стуки. До получения нового дубля используются два удара из `Two_distinct_gentle__#3`.
+В прямой T1 слышны два удара по стеклу в 22,02 и 22,33 с. Первый взят из `T1_Window_Knocks 1`, второй из `T1_Window_Knocks 2`. Для обратной версии оба удара развёрнуты вместе с лентой.
+
+## Финальная озвучка и механика
+
+| Материал команды | Где звучит |
+| --- | --- |
+| `T0_Voice`, `T0_Voice_Low`, `T0_Voice_Medium`, `T0_Voice_High` | Начало T0 и объявления перед контрольными тонами |
+| `SOS_Wind`, `SOS_Climber2` | Ветер за голосами и реплика второго альпиниста в конце передачи SOS |
+| `T0_Voice_Iamhere`, `T2_IAmHere_Climber0`, `T2_IAmHere_Climber1`, `T2_Tape_Cut` | Ответ из дальнего динамика и обрыв T2 после «Это не я» |
+| `Hero_AfterTX` | Мысль героя после диктовки TX |
+| `Radio_Power_Click` и два его дубля, `Radio_Carrier_Drop 1` | Ручное включение, отключение, включение ночью и потеря захвата частоты |
+| `Deck_Wind_Motor`, `Deck_Wind_Motor 2`, `Eraser_Rub_Loop` | Петли перемотки и шорох ластика при движении по бумаге с зажатой ЛКМ |
+| `Box07_Lid`, `Box07_Lining`, `Dish_Motor_Stop` | Открытие коробки, подъём подкладки, остановка тарелки |
+
+`Radio_Carrier_Drop 1 (1)` побайтово совпадает с основным файлом. [Скрипт монтажа](../Tools/RadioBuilder/Audio/prepare_final_audio.py) сохраняет длительности сюжетных записей и готовит тайминг новых субтитров.
 
 ```text
 Two distinct, uneven knuckle knocks on an old exterior window frame at an isolated mountain radio post. Recorded inside the room from a cassette recorder on the desk, about three metres away. First a soft, low tap; 0.3 seconds later a firmer knock with a short, dry rattle from the loose glass. Let the vibration die quickly into silence. One take around one second. No wind, footsteps, voices, music, reverb tail or extra knocks.
