@@ -471,6 +471,7 @@ void Apply()
 #include "StationCorrections.inl"
 #include "SubmittedSfx.inl"
 #include "StationSoundRevision.inl"
+#include "PlaytestAudioPolish.inl"
 class FRadioBuilderModule : public IModuleInterface {
 public:
  void StartupModule() override {
@@ -533,6 +534,7 @@ public:
   if(Param(TEXT("StationCorrections")))Once([](){StationCorrections::Apply();});
   if(Param(TEXT("StationSoundRevision")))Once([](){StationSoundRevision::Apply();});
   if(Param(TEXT("StationSaveMenuRevision")))Once([](){StationSoundRevision::ApplySaveMenu();});
+  if(Param(TEXT("PlaytestAudioPolish")))Once([](){PlaytestAudioPolish::Apply();});
   if(Param(TEXT("SubmittedSfx")))Once([](){SubmittedSfx::Apply();});
   if(Param(TEXT("StationInteractionProfile")))FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([](float){return InstrumentRuntimePolish::Profile();}),0.f);
   if(Param(TEXT("StoryReceptionData")))Once([](){StoryPilot::UpdateBriefFrequency();});

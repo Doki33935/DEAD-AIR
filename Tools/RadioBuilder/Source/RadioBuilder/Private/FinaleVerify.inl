@@ -348,10 +348,12 @@ bool Tick()
   if (Manager->GetClass()->FindPropertyByName(TEXT("EndingMusic")))
   {
    auto* Score = CastChecked<UAudioComponent>(Obj(Manager, TEXT("EndingMusic")));
-   Expect(Score->Sound && Score->Sound->GetFName() == TEXT("SW_FinaleMusic") && Score->IsPlaying() == !Good,
-    TEXT("The trailer cue plays only in the dish ending"));
+   Expect(Score->Sound && Score->Sound->GetFName() == TEXT("SW_BadFinaleMusic") && Score->IsPlaying() == !Good,
+    TEXT("The louder background score plays only in the dish ending"));
    auto* SceneMusic = Good ? CastChecked<UAudioComponent>(Obj(Manager, TEXT("FinaleReadingMusic"))) : Score;
-   Expect(SceneMusic->IsPlaying(), TEXT("The ending track starts during the cinematic"));
+   Expect(SceneMusic->IsPlaying() && SceneMusic->Sound &&
+    SceneMusic->Sound->GetFName() == (Good ? TEXT("SW_FinaleMusic") : TEXT("SW_BadFinaleMusic")),
+    TEXT("The matching ending track starts during the cinematic"));
   }
   if (!Good)
   {

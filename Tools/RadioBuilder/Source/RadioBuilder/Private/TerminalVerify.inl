@@ -152,7 +152,19 @@ bool Tick(){
  if(Stage==71&&Now>At+.2){Expect(!Hum->IsPlaying(),TEXT("Turning the terminal off stops its ambient loop"));Photo(TEXT("computer-off.png"));At=Now;Stage=72;return true;}
  if(Stage==72&&Now>At+.2){Power->OnClicked.Broadcast(Power,EKeys::LeftMouseButton);Expect(InteractionAccess::FocusActor(W,Pad),TEXT("Notebook uses the same normal focus route"));At=Now;Stage=8;return true;}
  if(Stage==8&&Now>At+.65){Expect(Flag(Pad,TEXT("ControlsEnabled"))&&!Flag(Monitor,TEXT("ControlsEnabled")),TEXT("Only the focused instrument accepts interaction"));int Page=ReceiverVerify::Int(Monitor,TEXT("CurrentPage"));Run(Monitor,TEXT("OpenMail"));Expect(ReceiverVerify::Int(Monitor,TEXT("CurrentPage"))==Page,TEXT("Unfocused monitor rejects UI commands"));
-  Expect(Move(Pointer,Paper,FVector2D(250,180)),TEXT("Drawing surface is physically reachable"));Pointer->PressPointerKey(EKeys::LeftMouseButton);for(int I=1;I<=12;I++)Move(Pointer,Paper,FVector2D(250+I*25,180+I*11));Pointer->ReleasePointerKey(EKeys::LeftMouseButton);Expect(Count(Notes,TEXT("Segments"))>=8&&!Flag(Notes,TEXT("bIsDrawing")),TEXT("Held LMB creates freehand segments and release ends the stroke"));At=Now;Stage=9;return true;}
+  Expect(Move(Pointer,Paper,FVector2D(250,180)),TEXT("Drawing surface is physically reachable"));
+  Pointer->PressPointerKey(EKeys::LeftMouseButton);
+  for(int I=1;I<=12;I++) Move(Pointer,Paper,FVector2D(250+I*25,180+I*11));
+  if(Notes->GetClass()->FindPropertyByName(TEXT("PencilAudio")))
+  {
+   auto* Pencil=Cast<UAudioComponent>(Obj(Notes,TEXT("PencilAudio")));
+   Expect(Pencil && Pencil->IsPlaying() && Pencil->Sound->GetFName()==TEXT("SW_PencilStroke"),
+    TEXT("Writing sustains one pencil audio component"));
+  }
+  Pointer->ReleasePointerKey(EKeys::LeftMouseButton);
+  if(Notes->GetClass()->FindPropertyByName(TEXT("PencilAudio")))
+   Expect(!Obj(Notes,TEXT("PencilAudio")), TEXT("Releasing the pencil stops the writing sound"));
+  Expect(Count(Notes,TEXT("Segments"))>=8&&!Flag(Notes,TEXT("bIsDrawing")),TEXT("Held LMB creates freehand segments and release ends the stroke"));At=Now;Stage=9;return true;}
  if(Stage==9&&Now>At+.3){Photo(TEXT("notebook-drawing.png"));SavedSegments=Count(Notes,TEXT("Segments"));Run(Manager,TEXT("OpenPause"));String(Manager,TEXT("SelectedKey"),Prefix+TEXT("_Manual_1"));Run(Manager,TEXT("CaptureAndSave"));Expect(Flag(Manager,TEXT("LastSaveSucceeded")),TEXT("Checkpoint including notebook and monitor saves successfully"));Run(Notes,TEXT("ClearDrawing"));Bool(Monitor,TEXT("Powered"),false);Run(Monitor,TEXT("ApplyPowerState"));Run(Manager,TEXT("RequestLoad"));At=Now;Stage=10;return true;}
  if(Stage==10&&Now>At+.65){Expect(Count(Notes,TEXT("Segments"))==SavedSegments&&Flag(Monitor,TEXT("Powered"))&&Count(Monitor,TEXT("ReadMessages"))==1&&!Flag(Notes,TEXT("bIsDrawing")),TEXT("Load restores drawing, power and read mail without a stuck stroke"));Expect((InteractionAccess::Property(InteractionAccess::Control(W),TEXT("ActiveInstrument"))==Pad&&Flag(Pad,TEXT("ControlsEnabled")))||InteractionAccess::FocusActor(W,Pad),TEXT("Loaded session retains usable notebook focus or permits normal refocus"));At=Now;Stage=11;return true;}
  static FTransform EraserRest;
