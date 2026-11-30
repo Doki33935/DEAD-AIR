@@ -1,0 +1,23 @@
+# Git LFS rules for the Unreal project.
+nto_dead_air/Content/RadioExample/** filter=lfs diff=lfs merge=lfs -text
+nto_dead_air/Content/Story/Audio/*.uasset filter=lfs diff=lfs merge=lfs -text
+nto_dead_air/Content/Story/Audio/Station/*.uasset filter=lfs diff=lfs merge=lfs -text
+nto_dead_air/Content/Story/DT_SpokenCaptions.uasset filter=lfs diff=lfs merge=lfs -text
+nto_dead_air/Content/UI/** filter=lfs diff=lfs merge=lfs -text
+nto_dead_air/Content/Movies/*.mp4 filter=lfs diff=lfs merge=lfs -text
+nto_dead_air/Content/StationIntegration/** filter=lfs diff=lfs merge=lfs -text
+nto_dead_air/Content/RoomArt/** filter=lfs diff=lfs merge=lfs -text
+nto_dead_air/Content/RoomIntegration/** filter=lfs diff=lfs merge=lfs -text
+nto_dead_air/Content/25_Office_Desktop_Items/** filter=lfs diff=lfs merge=lfs -text
+nto_dead_air/Content/FreeFurniturePack/** filter=lfs diff=lfs merge=lfs -text
+nto_dead_air/Content/Locker/** filter=lfs diff=lfs merge=lfs -text
+nto_dead_air/Content/Med_PC_Mouse/** filter=lfs diff=lfs merge=lfs -text
+nto_dead_air/Content/SurvivalProps/** filter=lfs diff=lfs merge=lfs -text
+nto_dead_air/Content/Fab/** filter=lfs diff=lfs merge=lfs -text
+nto_dead_air/Content/FirstPerson/Blueprints/** filter=lfs diff=lfs merge=lfs -text
+nto_dead_air/Content/Interaction/** filter=lfs diff=lfs merge=lfs -text
+nto_dead_air/Content/Bed_mechanic/** filter=lfs diff=lfs merge=lfs -text
+nto_dead_air/Content/Computer/** filter=lfs diff=lfs merge=lfs -text
+nto_dead_air/Content/My_content/BPS/Monitor/** filter=lfs diff=lfs merge=lfs -text
+nto_dead_air/Content/My_content/BPS/blocknote_test_2/** filter=lfs diff=lfs merge=lfs -text
+nto_dead_air/Content/Art/Radio/Finish/** filter=lfs diff=lfs merge=lfs -text
