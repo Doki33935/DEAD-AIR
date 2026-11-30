@@ -350,6 +350,8 @@ bool Tick()
    auto* Score = CastChecked<UAudioComponent>(Obj(Manager, TEXT("EndingMusic")));
    Expect(Score->Sound && Score->Sound->GetFName() == TEXT("SW_FinaleMusic") && Score->IsPlaying() == !Good,
     TEXT("The trailer cue plays only in the dish ending"));
+   auto* SceneMusic = Good ? CastChecked<UAudioComponent>(Obj(Manager, TEXT("FinaleReadingMusic"))) : Score;
+   Expect(SceneMusic->IsPlaying(), TEXT("The ending track starts during the cinematic"));
   }
   if (!Good)
   {
@@ -396,9 +398,9 @@ bool Tick()
   if (Now < At + 20.) return true;
   if (Manager->GetClass()->FindPropertyByName(TEXT("FinaleReadingMusic")))
   {
-   auto* Music = CastChecked<UAudioComponent>(Obj(Manager, TEXT("FinaleReadingMusic")));
+   auto* Music = CastChecked<UAudioComponent>(Obj(Manager, Good ? TEXT("FinaleReadingMusic") : TEXT("EndingMusic")));
    Expect(Music->IsPlaying() && CastChecked<USoundWave>(Music->Sound)->bLooping,
-    TEXT("Music remains audible on the story ending screen after a complete loop"));
+    TEXT("The track from the start of the scene is still playing after the ending text"));
    Bool(Manager, TEXT("LastSaveSucceeded"), false);
   }
   Expect(Click(TEXT("FinaleToMenu")), TEXT("The ending screen offers a mouse path back to the main menu"));

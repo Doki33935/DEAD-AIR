@@ -701,12 +701,16 @@ bool Tick()
   if (AutoSOS)
   {
    Expect(Story(TEXT("StorySOSRecording")) && !Story(TEXT("StorySOSCaptured")),
-    TEXT("Incoming SOS starts automatic recording before the player presses Record"));
+    TEXT("Incoming SOS keeps a fallback buffer before the player presses Record"));
    Run(Manager, TEXT("ReplayStationSignal"));
    auto* Replay = Cast<UAudioComponent>(Obj(Manager, TEXT("StoryArchiveAudio")));
    Expect(Receiver->IsPlaying() && (!Replay || !Replay->IsPlaying()), TEXT("Unsaved SOS cannot play a repeat or stop the live capture"));
+   const double Start = Num(Radio, TEXT("StorySignalStarted"));
    Run(Manager, TEXT("ToggleStoryRecording"));
    Expect(Story(TEXT("StorySOSRecording")), TEXT("Pressing Record does not cancel the active SOS capture"));
+   if (Manager->GetClass()->FindPropertyByName(TEXT("StorySOSManualRecording")))
+    Expect(Story(TEXT("StorySOSManualRecording")) && Receiver->IsPlaying() &&
+     Num(Radio, TEXT("StorySignalStarted")) == Start, TEXT("Record takes ownership of the live SOS without restarting it"));
   }
   Tune(153475);
   Expect(Receiver->VolumeMultiplier < .001f, TEXT("An unrelated frequency cannot play SOS speech"));
@@ -743,6 +747,12 @@ bool Tick()
  case 1301:
   if (Now < At + 12 && !Story(TEXT("StorySOSRecording"))) return true;
   Expect(Story(TEXT("StorySOSRecording")) && Receiver->IsPlaying(), TEXT("Retuning restarts SOS capture from the beginning"));
+  if (Manager->GetClass()->FindPropertyByName(TEXT("StorySOSManualRecording")))
+  {
+   Expect(!Story(TEXT("StorySOSManualRecording")), TEXT("The interrupted manual recording does not carry into a fresh call"));
+   if (FParse::Param(FCommandLine::Get(), TEXT("StoryManualSOS")))
+    Expect(Tap(TEXT("StoryRecord")) && Story(TEXT("StorySOSManualRecording")), TEXT("The live terminal Record button starts manual SOS recording"));
+  }
   Stage = 132; At = Now; return true;
  case 131:
   Expect(!Story(TEXT("StoryRecording")) && !Story(TEXT("StorySOSCaptured")), TEXT("Losing radio reception interrupts the recording"));
@@ -773,6 +783,9 @@ bool Tick()
    Expect(FMath::IsNearlyZero(Num(Manager, TEXT("StorySOSOffset"))), TEXT("The automatic SOS archive contains the start of the call"));
    auto* Saved = UGameplayStatics::LoadGameFromSlot(Prefix+TEXT("_Auto"), 0);
    Expect(Saved && Flag(Saved, TEXT("StorySOSCaptured")), TEXT("Completing automatic capture saves immediately"));
+   if (Saved && Saved->GetClass()->FindPropertyByName(TEXT("StorySOSRecordedByPlayer")))
+    Expect(Flag(Saved, TEXT("StorySOSRecordedByPlayer")) == FParse::Param(FCommandLine::Get(), TEXT("StoryManualSOS")),
+     TEXT("The archived SOS stores whether the operator recorded it or fallback saved it"));
    Run(Manager, TEXT("ReplayStationSignal"));
    auto* Replay = Cast<UAudioComponent>(Obj(Manager, TEXT("StoryArchiveAudio")));
    Expect(Replay && Replay->IsPlaying() && Replay->Sound && Replay->Sound->GetFName() == TEXT("SW_ClimberSOS"),
