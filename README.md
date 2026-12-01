@@ -4,8 +4,7 @@
 
 ## Запуск
 
-- **Готовая Windows-сборка.** Распакуйте ZIP целиком и запустите `DEAD AIR.exe`. Требуются Windows x64 и DirectX 11. Если системе нужны компоненты запуска, установщик находится в `Engine/Extras/Redist/en-us/UEPrereqSetup_x64.exe`.
-- **Готовая Linux-сборка.** Распакуйте TAR.GZ и запустите `./DEAD-AIR.sh`. Требуются Linux x86_64 и драйвер Vulkan. В главном меню используется статичный фон.
+- **Готовая Windows-сборка.** Скачайте ZIP из ветки `main`, распакуйте его целиком и запустите `DEAD AIR.exe`. Требуются Windows x64 и DirectX 11. Если системе нужны компоненты запуска, установщик находится в `Engine/Extras/Redist/en-us/UEPrereqSetup_x64.exe`. [Сборка для Windows](https://github.com/Doki33935/DEAD-AIR/blob/main/DEAD-AIR-Windows-x64.zip)
 - **Исходный проект.** После клонирования ветки `dev` выполните `git lfs pull` и откройте `nto_dead_air/nto_dead_air.uproject` в Unreal Engine **5.0.3**. Начальная карта — `/Game/UI/MainMenuMap`, игровая — `/Game/StationIntegration/StationIntegrationMap`.
 
 ЛКМ открывает приборы и взаимодействует с ними. ПКМ возвращает к общему виду. `Esc` открывает паузу. Автосохранение показывается отдельной строкой в меню загрузки.

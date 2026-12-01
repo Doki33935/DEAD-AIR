@@ -10,7 +10,6 @@ nto_dead_air/Content/RoomArt/** filter=lfs diff=lfs merge=lfs -text
 nto_dead_air/Content/25_Office_Desktop_Items/** filter=lfs diff=lfs merge=lfs -text
 nto_dead_air/Content/FreeFurniturePack/** filter=lfs diff=lfs merge=lfs -text
 nto_dead_air/Content/Locker/** filter=lfs diff=lfs merge=lfs -text
-nto_dead_air/Content/Med_PC_Mouse/** filter=lfs diff=lfs merge=lfs -text
 nto_dead_air/Content/Fab/** filter=lfs diff=lfs merge=lfs -text
 nto_dead_air/Content/FirstPerson/Blueprints/** filter=lfs diff=lfs merge=lfs -text
 nto_dead_air/Content/Interaction/** filter=lfs diff=lfs merge=lfs -text
